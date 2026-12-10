@@ -1,0 +1,562 @@
+BNTGAME
+PARTNERSHIPMANAGEMENT SYSTEM
+Tài liệu đặc tả yêu cầu sản phẩm (PRD / FSD)
+Phiên bản 2.0  |  24/11/2026
+Phạm vi: Website công khai • Cổng đối tác • Quản trị nội bộ • Affiliate (tùy chọn)
+Thông tin tài liệu
+Thuộc tính
+Nội dung
+Tên hệ thống
+BNTGame Partnership Management System
+Loại tài liệu
+Product Requirements Document (PRD) kết hợp Functional Specification (FSD)
+Phiên bản
+2.0
+Mục tiêu
+Xây dựng hệ thống tiếp nhận, quản lý và triển khai nhiều loại hình hợp tác trên website BNTGame; Affiliate chỉ là một lựa chọn, không phải điều kiện bắt buộc.
+Đối tượng sử dụng
+Khách truy cập, Creator/Influencer, Streamer/YouTuber, cộng đồng game, nhà tài trợ, doanh nghiệp/đại lý, Partnership Manager, Admin, Finance.
+Trạng thái
+Bản đặc tả đề xuất để đội sản phẩm/kỹ thuật rà soát và chốt trước khi phát triển.
+1. Tóm tắt và định hướng sản phẩm
+BNTGame cần một khu vực Partnership độc lập trên website để cá nhân, nhà sáng tạo nội dung, cộng đồng game, đơn vị tổ chức sự kiện và doanh nghiệp có thể tìm hiểu cơ hội hợp tác, gửi đề xuất và theo dõi tiến trình làm việc.
+Hệ thống không được đồng nhất Partnership với Affiliate. Một đối tác có thể chỉ nhận phí quảng cáo, tham gia tài trợ, cung cấp dịch vụ truyền thông hoặc ký thỏa thuận dài hạn mà không cần link giới thiệu, mã giảm giá hay tracking đơn hàng.
+Nguyên tắc thiết kế: một hồ sơ đối tác – nhiều loại hình hợp tác – nhiều chiến dịch/thỏa thuận – nhiều phương thức chi trả. Affiliate là module tùy chọn, chỉ bật khi thỏa thuận có hoa hồng dựa trên hiệu quả giới thiệu.
+2. Mục tiêu và ngoài phạm vi
+2.1. Mục tiêu
+Tạo trang Partnership công khai, giới thiệu rõ các hình thức hợp tác với BNTGame.
+Cho phép đối tác gửi hồ sơ và đề xuất hợp tác trực tiếp trên website.
+Cho phép nhân viên BNTGame tiếp nhận, đánh giá, trao đổi, gửi đề nghị và quản lý đối tác.
+Quản lý chiến dịch, phạm vi công việc, thời hạn, ngân sách, hợp đồng, nghiệm thu và thanh toán.
+Theo dõi hiệu quả theo KPI phù hợp từng loại hợp tác; không ép mọi hợp tác phải đo bằng đơn hàng.
+Hỗ trợ Affiliate như một loại hình riêng, có tracking và commission ledger riêng.
+2.2. Không thuộc phạm vi bắt buộc của phiên bản đầu
+Tự động ký hợp đồng điện tử có giá trị pháp lý thông qua nhà cung cấp chữ ký số.
+Tự động thanh toán hàng loạt qua PayPal/USDT/ngân hàng khi chưa tích hợp và kiểm thử cổng chi trả.
+Tự động xác minh số liệu từ YouTube, TikTok, Twitch hoặc Discord nếu chưa có API/quyền truy cập phù hợp.
+Marketplace để đối tác tự đăng bán dịch vụ cho nhau.
+3. Định nghĩa và phân biệt thuật ngữ
+Thuật ngữ
+Định nghĩa
+Partner / Đối tác
+Cá nhân hoặc tổ chức có hồ sơ hợp tác với BNTGame.
+Partnership Type
+Nhóm hình thức hợp tác, ví dụ Creator, Sponsorship, Community, Business.
+Proposal / Đề xuất
+Yêu cầu hợp tác do đối tác gửi, gồm mục tiêu, nội dung, giá đề xuất và tài liệu.
+Campaign / Chiến dịch
+Hoạt động hợp tác có mục tiêu, thời gian, ngân sách, deliverables và KPI cụ thể.
+Agreement / Thỏa thuận
+Các điều khoản hai bên đã thống nhất; có thể đính kèm hợp đồng.
+Deliverable
+Đầu việc đối tác phải bàn giao: video, bài đăng, banner, livestream, sự kiện...
+Affiliate
+Hợp tác dựa trên giới thiệu khách hàng và ghi nhận hoa hồng theo đơn hàng/doanh thu đủ điều kiện.
+Sponsorship
+BNTGame cung cấp ngân sách, sản phẩm, số dư hoặc giải thưởng để đổi lấy quyền lợi tài trợ.
+4. Các loại hình hợp tác hỗ trợ
+Loại hình
+Ví dụ hoạt động
+Cách chi trả/đối ứng
+Có cần Affiliate?
+Creator / Influencer
+YouTuber, TikToker, KOL, reviewer giới thiệu BNTGame hoặc tạo nội dung.
+Phí cố định, phí theo nội dung, Hybrid hoặc Affiliate.
+Không
+Streamer Partnership
+Logo trên stream, nhắc thương hiệu, livestream chuyên đề.
+Theo buổi, theo tháng, Hybrid.
+Không
+Community Partnership
+Discord server, Facebook Group, cộng đồng game, diễn đàn.
+Phí đặt banner, tài trợ hoạt động, quà tặng.
+Không
+Sponsorship
+Tài trợ giải đấu, sự kiện, giveaway, đội tuyển hoặc creator.
+Tiền mặt, sản phẩm, số dư game, giải thưởng hoặc kết hợp.
+Không
+Media / Content Partnership
+Bài PR, bài đánh giá, nội dung hướng dẫn, đồng sản xuất nội dung.
+Phí bài viết/video hoặc trao đổi quyền lợi.
+Không
+Brand Ambassador
+Đại sứ thương hiệu theo thời hạn, có lịch đăng và quyền lợi cam kết.
+Phí định kỳ + bonus/KPI nếu có.
+Không
+Business Partnership
+Nhà phát hành, nhà cung cấp game, agency, đơn vị thanh toán hoặc doanh nghiệp.
+Theo hợp đồng, chiết khấu, phí dịch vụ hoặc chia sẻ doanh thu.
+Không bắt buộc
+Affiliate Partnership
+Link/mã giới thiệu, ghi nhận khách và tính hoa hồng.
+CPA, revenue share hoặc commission theo cấu hình.
+Có, đây chính là Affiliate
+Custom Partnership
+Đề xuất đặc thù không thuộc nhóm có sẵn.
+Thương lượng riêng.
+Không
+5. Kiến trúc chức năng và khu vực website
+5.1. Website công khai – /partnership
+Đây là trang giới thiệu chương trình hợp tác, không phải trang Affiliate Dashboard. Trang cần có các phần:
+Hero: tiêu đề, mô tả ngắn và nút Become a Partner / Submit a Proposal.
+Partnership Opportunities: các loại hình hợp tác đang tiếp nhận.
+Why Partner with BNTGame: lợi ích, tệp khách hàng, phạm vi thị trường và hỗ trợ từ BNTGame. Chỉ hiển thị số liệu đã được xác thực.
+How It Works: gửi hồ sơ → đánh giá → trao đổi → thống nhất → triển khai → nghiệm thu/thanh toán.
+Partner Requirements: yêu cầu cơ bản, chính sách nội dung và tiêu chuẩn thương hiệu.
+FAQ: câu hỏi thường gặp.
+Contact: email/form liên hệ Partnership Team.
+CTA: nút đăng ký hợp tác và nút gửi đề xuất riêng.
+5.2. Trang chi tiết theo loại hình
+Có thể tạo trang con cho từng nhóm để giải thích quyền lợi và yêu cầu. Các trang này không được mặc định cam kết mức phí/hoa hồng cụ thể.
+URL đề xuất
+Nội dung
+/partnership/creator
+Hợp tác với Creator, Influencer, YouTuber, TikToker.
+/partnership/streamer
+Hợp tác livestream và streamer.
+/partnership/community
+Hợp tác với Discord, Facebook Group và cộng đồng.
+/partnership/sponsorship
+Tài trợ sự kiện, giải đấu, giveaway.
+/partnership/business
+Hợp tác doanh nghiệp, agency, nhà cung cấp.
+/partnership/affiliate
+Chương trình Affiliate; mô tả riêng, không đại diện cho toàn bộ Partnership.
+/partnership/apply
+Form gửi hồ sơ/đề xuất hợp tác.
+5.3. Partner Portal – /partner
+Khu vực riêng sau khi đối tác đăng nhập. Chỉ hiển thị chức năng phù hợp với trạng thái hồ sơ và loại thỏa thuận của đối tác.
+Dashboard: trạng thái hồ sơ, việc cần làm, chiến dịch đang tham gia, thông báo.
+Profile: thông tin cá nhân/tổ chức, kênh truyền thông, địa chỉ liên hệ và thông tin thanh toán.
+Applications / Proposals: hồ sơ đã gửi, lịch sử trao đổi, yêu cầu bổ sung.
+Campaigns: chiến dịch được mời hoặc đã chấp nhận; brief, thời gian, deliverables, KPI.
+Tasks & Deliverables: hạn bàn giao, tải file/link minh chứng, trạng thái duyệt và yêu cầu chỉnh sửa.
+Agreements: thỏa thuận, hợp đồng, phụ lục và trạng thái xác nhận.
+Payments: khoản phải trả, chứng từ, trạng thái thanh toán và lịch sử.
+Resources: logo, banner, brand guidelines, media kit và tài nguyên được phép sử dụng.
+Affiliate (conditional): chỉ xuất hiện khi đối tác được kích hoạt Affiliate.
+5.4. Admin / Partnership Management
+Partner CRM: tìm kiếm, lọc, xem hồ sơ, phân công người phụ trách, ghi chú nội bộ.
+Application Inbox: tiếp nhận, phân loại, yêu cầu bổ sung, từ chối hoặc duyệt.
+Partnership Types: bật/tắt loại hình, mô tả, trường form và điều kiện.
+Proposal & Negotiation: ghi nhận báo giá, ngân sách, counter-offer và lịch sử trao đổi.
+Campaign Management: tạo chiến dịch, brief, đối tượng mời, deliverables, KPI và ngân sách.
+Contract Management: tải hợp đồng, quản lý phiên bản, ngày hiệu lực và ngày hết hạn.
+Deliverable Review: duyệt, yêu cầu sửa, nghiệm thu hoặc đánh dấu không đạt.
+Budget & Payments: đề nghị thanh toán, phê duyệt, chi trả, chứng từ và đối soát.
+Affiliate Management: cấu hình riêng link, mã, attribution, commission và payout.
+Reports & Audit Logs: báo cáo hiệu quả, lịch sử thay đổi và thao tác quản trị.
+6. Luồng nghiệp vụ chính
+6.1. Luồng đăng ký hợp tác tiêu chuẩn
+Khách truy cập /partnership và chọn loại hình phù hợp hoặc chọn Custom Partnership.
+Người dùng gửi form; hệ thống tạo Application ID và gửi email xác nhận đã nhận hồ sơ.
+Admin/Partnership Manager xem xét hồ sơ, có thể yêu cầu bổ sung thông tin.
+Hồ sơ được đánh dấu Approved, Rejected hoặc Needs Information.
+Nếu phù hợp, nhân viên tạo Proposal/Offer hoặc mời đối tác vào một Campaign.
+Hai bên thống nhất phạm vi công việc, deliverables, KPI, thời hạn, quyền sử dụng nội dung và chi phí.
+Hệ thống lưu Agreement/Contract; chiến dịch chuyển sang Scheduled hoặc Active.
+Đối tác nộp deliverables; nhân viên kiểm tra và yêu cầu chỉnh sửa nếu cần.
+Khi nghiệm thu, Admin/Finance tạo khoản thanh toán và cập nhật trạng thái.
+Chiến dịch kết thúc; hệ thống lưu kết quả, chứng từ và đánh giá đối tác.
+6.2. Luồng hợp tác không qua Affiliate
+Ví dụ: YouTuber gửi đề xuất làm một video quảng bá với phí cố định 300 USD. BNTGame duyệt báo giá, thống nhất brief và deadline, nhận video, nghiệm thu rồi thanh toán 300 USD. Không tạo referral link, không cần mã giảm giá, không tracking đơn hàng và không tính commission.
+6.3. Luồng Sponsorship
+Ví dụ: BNTGame tài trợ giải đấu bằng 200 USD tiền mặt và 100 USD giá trị quà tặng. Hệ thống phải ghi nhận từng hạng mục tài trợ, điều kiện hiển thị logo, số bài đăng, quyền lợi truyền thông, bằng chứng thực hiện và trạng thái bàn giao. Không được gộp giá trị tài trợ thành hoa hồng Affiliate.
+6.4. Luồng Affiliate riêng
+Chỉ khi thỏa thuận là Affiliate, Admin mới bật Affiliate cho đối tác. Khi đó hệ thống mới tạo referral link/mã, attribution, commission ledger, điều kiện đơn hàng hợp lệ, thời gian giữ hoa hồng và payout. Không tự động bật Affiliate chỉ vì đối tác được duyệt Partnership.
+7. Form đăng ký và dữ liệu cần thu thập
+7.1. Trường thông tin chung
+Trường
+Bắt buộc?
+Ghi chú
+Applicant Type
+Có
+Individual / Organization.
+Full Name / Organization Name
+Có
+Tên cá nhân hoặc pháp nhân/nhóm.
+Email
+Có
+Dùng xác nhận và trao đổi.
+Country / Region
+Có
+Phục vụ đánh giá và thanh toán.
+Partnership Type
+Có
+Cho phép chọn một hoặc nhiều loại hình.
+Website / Social Links
+Tùy loại
+YouTube, TikTok, Twitch, Facebook, Discord, website...
+Audience / Community Size
+Không
+Số người theo dõi/thành viên; ghi rõ nền tảng.
+Proposal Description
+Có
+Mục tiêu và ý tưởng hợp tác.
+Expected Budget / Rate
+Không
+Có thể để trống hoặc chọn Negotiable.
+Attachments
+Không
+Media kit, rate card, proposal, portfolio.
+Preferred Contact Method
+Không
+Email hoặc phương thức được hỗ trợ.
+Terms & Privacy Consent
+Có
+Đồng ý chính sách xử lý dữ liệu và điều khoản gửi hồ sơ.
+7.2. Trường bổ sung theo loại hình
+Loại hình
+Thông tin bổ sung
+Creator / Streamer
+Nền tảng, URL kênh, follower/subscriber, lượt xem trung bình, quốc gia/ngôn ngữ khán giả, chủ đề nội dung, rate card.
+Community
+URL cộng đồng, số thành viên, MAU nếu có, quy định quảng cáo, vị trí banner/post, báo giá.
+Sponsorship / Event
+Tên sự kiện, ngày tổ chức, địa điểm/hình thức, số người tham gia dự kiến, gói tài trợ, quyền lợi nhà tài trợ.
+Business
+Tên tổ chức, website, lĩnh vực, người đại diện, nhu cầu hợp tác, thông tin pháp lý nếu cần ở giai đoạn ký kết.
+Affiliate
+Kênh quảng bá, nguồn traffic, phương thức nhận thanh toán và chấp thuận quy tắc Affiliate.
+8. Trạng thái và quy tắc xử lý
+Đối tượng
+Trạng thái đề xuất
+Ý nghĩa
+Application
+Submitted
+Đã gửi, chờ xem xét.
+Application
+Under Review
+Đang đánh giá.
+Application
+Needs Information
+Cần người đăng ký bổ sung.
+Application
+Approved
+Được chấp thuận để tiếp tục thương lượng/thiết lập hợp tác.
+Application
+Rejected
+Không được chấp thuận; lưu lý do nội bộ và phản hồi phù hợp.
+Partner
+Active / Inactive / Suspended
+Trạng thái hồ sơ đối tác.
+Campaign
+Draft / Proposed / Scheduled / Active / Paused / Completed / Cancelled
+Vòng đời chiến dịch.
+Deliverable
+Pending / Submitted / In Review / Revision Required / Approved / Rejected
+Vòng đời đầu việc.
+Payment
+Draft / Pending Approval / Approved / Processing / Paid / Failed / Cancelled
+Vòng đời thanh toán.
+Lưu ý: Approved Application không đồng nghĩa đã ký hợp đồng hoặc được đảm bảo thanh toán. Chỉ Agreement/Order được hai bên xác nhận mới tạo nghĩa vụ triển khai cụ thể theo điều khoản đã thống nhất.
+9. Campaign, deliverables và KPI
+9.1. Thông tin chiến dịch
+Tên chiến dịch, mã chiến dịch, mục tiêu và mô tả.
+Loại hình hợp tác, đối tác tham gia và người phụ trách nội bộ.
+Ngày bắt đầu, ngày kết thúc, múi giờ và trạng thái.
+Ngân sách được duyệt, giá trị tài trợ bằng tiền/sản phẩm và giới hạn chi.
+Brief, thông điệp bắt buộc, nội dung bị cấm, CTA và quy tắc thương hiệu.
+Deliverables, deadline, tiêu chí nghiệm thu và số vòng chỉnh sửa.
+KPI và cách đo: reach, impressions, views, engagement, click, attendance, content completion hoặc attributed revenue nếu có.
+9.2. KPI theo loại hình
+Loại hình
+KPI phù hợp
+Video / Creator
+Số video, views tại mốc thời gian, reach, engagement, nội dung đúng brief.
+Livestream
+Số buổi, thời lượng, peak/average viewers nếu có dữ liệu, số lần nhắc thương hiệu.
+Community
+Số bài đăng, vị trí hiển thị, thời gian duy trì, lượt xem/tương tác nếu nền tảng cung cấp.
+Sponsorship / Event
+Logo placement, số người tham dự, quyền lợi đã bàn giao, hình ảnh/bằng chứng sự kiện.
+Affiliate
+Clicks, conversions, eligible orders, eligible revenue, commission; chỉ dùng khi Affiliate được bật.
+Business Partnership
+Mốc tích hợp, sản lượng, SLA, doanh thu/chia sẻ lợi ích theo hợp đồng.
+Không được coi mọi KPI là dữ liệu hệ thống tự xác minh. Nếu số liệu do đối tác tự khai báo, cần lưu nguồn, thời điểm chụp và file/link bằng chứng.
+10. Thỏa thuận, hợp đồng và nghiệm thu
+Mỗi chiến dịch có thể gắn một hoặc nhiều Agreement/Contract.
+Thỏa thuận cần lưu: bên tham gia, phạm vi công việc, deliverables, lịch, phí, tiền tệ, thuế/phí nếu áp dụng, quyền sử dụng nội dung, bảo mật, hủy/hoàn phí và giải quyết tranh chấp.
+Lưu file hợp đồng và lịch sử phiên bản; không ghi đè mất bản đã xác nhận.
+Có trường ngày gửi, ngày xác nhận, ngày hiệu lực và ngày hết hạn.
+Nghiệm thu theo từng deliverable hoặc theo mốc; lưu người duyệt, thời gian duyệt, nhận xét và bằng chứng.
+Chỉ cho phép tạo khoản thanh toán khi đạt điều kiện đã cấu hình, ví dụ nghiệm thu hoặc đến mốc thanh toán.
+11. Thanh toán và ngân sách
+11.1. Các mô hình chi trả
+Mô hình
+Cách ghi nhận
+Fixed Fee
+Một khoản phí cố định theo deliverable, chiến dịch hoặc thời hạn.
+Milestone Payment
+Chia thành nhiều đợt theo mốc công việc.
+Monthly Retainer
+Phí định kỳ theo tháng/quý cho hợp tác dài hạn.
+Hybrid
+Phí cố định kết hợp bonus theo KPI hoặc commission.
+Performance Bonus
+Khoản thưởng khi đạt mốc KPI; phải có điều kiện rõ ràng.
+Product / Credit Sponsorship
+Ghi nhận giá trị sản phẩm/số dư/quà tặng được tài trợ, không mặc định là tiền mặt.
+Affiliate Commission
+Ghi nhận trong Affiliate Ledger riêng, theo quy tắc Affiliate.
+11.2. Trường dữ liệu thanh toán
+Partner, Campaign, Agreement và Deliverable liên quan.
+Số tiền, tiền tệ, loại chi trả, ngày đến hạn và điều kiện thanh toán.
+Phương thức dự kiến: PayPal, chuyển khoản ngân hàng, USDT hoặc phương thức được Admin bật.
+Trạng thái phê duyệt, người duyệt, người xử lý và mã giao dịch/chứng từ.
+Phí chuyển tiền, tỷ giá và số tiền thực nhận nếu có.
+Lý do thất bại, hoàn trả hoặc điều chỉnh.
+Hệ thống phiên bản đầu có thể quản lý yêu cầu và trạng thái thanh toán thủ công. Chỉ hiển thị phương thức chi trả mà BNTGame thực sự hỗ trợ; không được giả định đã có tích hợp tự động.
+12. Affiliate – module tùy chọn, tách biệt
+Affiliate chỉ được kích hoạt khi đối tác tham gia chương trình giới thiệu khách hàng. Không phải đối tác nào cũng có Affiliate ID.
+Tạo referral link và/hoặc promo code.
+Cấu hình attribution window và quy tắc ghi nhận nguồn giới thiệu.
+Ghi nhận click, đơn hàng hợp lệ, doanh thu đủ điều kiện và commission.
+Có commission ledger riêng với trạng thái Pending, Available, Paid, Reversed.
+Có quy tắc loại trừ đơn hủy, hoàn tiền, gian lận và nhóm sản phẩm biên lợi nhuận thấp.
+Cấu hình rate theo Creator, campaign, sản phẩm hoặc nhóm sản phẩm; mọi thay đổi phải lưu lịch sử.
+Không cộng commission vào ví mua hàng nếu điều khoản payout quy định trả ra ngoài.
+Không tự động cộng bonus campaign vượt trần hoặc thay đổi rate nếu chưa có quy tắc được phê duyệt.
+Nguyên tắc dữ liệu: khoản phí tài trợ, phí sản xuất nội dung và Affiliate commission phải được ghi nhận thành các loại giao dịch riêng để tránh trùng chi hoặc nhầm doanh thu.
+13. Thông báo và trao đổi
+Sự kiện
+Người nhận
+Kênh
+Gửi hồ sơ thành công
+Applicant
+Email; thông báo trong Portal nếu đã có tài khoản.
+Cần bổ sung thông tin
+Applicant/Partner
+Email + Portal.
+Hồ sơ được duyệt/từ chối
+Applicant/Partner
+Email + Portal.
+Có proposal/campaign invitation
+Partner
+Email + Portal.
+Sắp đến deadline
+Partner và người phụ trách
+Portal; email theo cấu hình.
+Deliverable cần chỉnh sửa/được duyệt
+Partner
+Email + Portal.
+Thanh toán được duyệt/đã trả/thất bại
+Partner và Finance
+Email + Portal.
+Mọi trao đổi quan trọng liên quan đến điều khoản, giá, deadline hoặc nghiệm thu nên được lưu trong lịch sử hoạt động của hồ sơ/campaign. Có thể dùng email ở MVP; hộp chat nội bộ là tính năng mở rộng.
+14. Phân quyền người dùng
+Vai trò
+Quyền chính
+Guest
+Xem trang Partnership, FAQ và gửi form.
+Applicant
+Xem trạng thái hồ sơ bằng link xác thực hoặc tài khoản; bổ sung thông tin.
+Partner
+Quản lý hồ sơ, xem chiến dịch được mời, nộp deliverables, xem hợp đồng và thanh toán của chính mình.
+Partnership Manager
+Quản lý đối tác, hồ sơ, đề xuất, campaign, brief, deliverables và trao đổi.
+Finance
+Xem ngân sách, duyệt/đối soát thanh toán theo quyền; không sửa nội dung hợp đồng nếu không được cấp quyền.
+Admin
+Cấu hình hệ thống, phân quyền, duyệt cuối, xem báo cáo và audit log.
+Đối tác chỉ được truy cập dữ liệu thuộc hồ sơ của mình. Các ghi chú nội bộ, ngân sách nội bộ, đánh giá rủi ro và trao đổi nội bộ không được hiển thị cho Partner.
+15. Cấu trúc dữ liệu đề xuất
+Tên bảng có thể điều chỉnh theo chuẩn codebase hiện tại. Các bảng dưới đây là mô hình logic để đội kỹ thuật thiết kế migration.
+Bảng
+Mục đích / trường chính
+partners
+id, type, display_name, legal_name, email, country, status, owner_user_id, created_at
+partner_profiles
+partner_id, bio, website, social_links_json, audience_metrics_json, media_kit_url
+partnership_types
+id, code, name, description, is_active, form_schema_json
+applications
+id, applicant_user_id, partnership_type_id, status, proposal_text, budget_min, budget_max, currency
+application_attachments
+id, application_id, file_url, file_name, mime_type
+proposals
+id, partner_id, application_id, title, scope_json, price, currency, status, expires_at
+campaigns
+id, code, name, objective, brief, start_at, end_at, budget, currency, status, owner_id
+campaign_partners
+id, campaign_id, partner_id, agreement_id, status
+deliverables
+id, campaign_partner_id, title, description, due_at, submitted_url, status, reviewer_id
+agreements
+id, partner_id, campaign_id, terms_json, contract_file, version, effective_at, expires_at, status
+payments
+id, partner_id, campaign_id, agreement_id, amount, currency, payment_type, method, status, due_at, paid_at
+payment_transactions
+id, payment_id, provider, transaction_ref, amount, fee, exchange_rate, receipt_url
+affiliate_accounts
+id, partner_id, status, settings_json
+affiliate_links
+id, affiliate_account_id, code, destination_url, is_active
+affiliate_ledger
+id, affiliate_account_id, order_id, gross_revenue, eligible_revenue, commission, status
+partner_messages
+id, partner_id, application_id, campaign_id, sender_id, message, visibility
+partner_activity_logs
+id, actor_id, entity_type, entity_id, action, old_value, new_value, created_at
+16. API endpoint tham khảo
+Đây là gợi ý REST API; cần tuân theo quy ước backend hiện tại và chuẩn xác thực của BNTGame.
+Method
+Endpoint
+Mục đích
+GET
+/api/public/partnership/types
+Lấy loại hình hợp tác đang mở.
+POST
+/api/public/partnership/applications
+Gửi hồ sơ/đề xuất.
+GET
+/api/partner/profile
+Xem hồ sơ đối tác hiện tại.
+PATCH
+/api/partner/profile
+Cập nhật hồ sơ.
+GET
+/api/partner/applications
+Xem hồ sơ đã gửi.
+GET
+/api/partner/campaigns
+Xem chiến dịch được mời/tham gia.
+POST
+/api/partner/deliverables/{id}/submit
+Nộp deliverable.
+GET
+/api/partner/agreements
+Xem thỏa thuận/hợp đồng.
+GET
+/api/partner/payments
+Xem thanh toán của chính mình.
+GET
+/api/admin/partnership/applications
+Admin lọc hồ sơ.
+PATCH
+/api/admin/partnership/applications/{id}
+Duyệt, từ chối hoặc yêu cầu bổ sung.
+POST
+/api/admin/partnership/campaigns
+Tạo chiến dịch.
+POST
+/api/admin/partnership/campaigns/{id}/invite
+Mời đối tác tham gia.
+POST
+/api/admin/partnership/payments/{id}/approve
+Duyệt khoản thanh toán.
+GET
+/api/admin/partnership/reports
+Báo cáo tổng hợp.
+17. Báo cáo và chỉ số quản trị
+Số hồ sơ mới theo thời gian và loại hình.
+Tỷ lệ hồ sơ được duyệt, từ chối và yêu cầu bổ sung.
+Số đối tác Active và số đối tác có hoạt động trong kỳ.
+Số chiến dịch theo trạng thái và loại hình.
+Tổng ngân sách cam kết, đã duyệt, đã thanh toán và còn phải trả.
+Deliverables đúng hạn, trễ hạn, cần chỉnh sửa và đã nghiệm thu.
+KPI chiến dịch theo từng loại: views, reach, engagement, attendance, click hoặc attributed revenue.
+Hiệu quả Affiliate riêng: eligible orders, eligible revenue, commission, refund/reversal.
+Báo cáo phải phân biệt ngân sách/chi phí Partnership với Affiliate commission. Không cộng trùng khoản tài trợ và doanh thu Affiliate.
+18. Bảo mật, tuân thủ và kiểm soát rủi ro
+Bảo vệ dữ liệu cá nhân, email, thông tin thanh toán và tài liệu hợp đồng.
+Phân quyền theo vai trò và kiểm tra quyền ở backend cho mọi endpoint.
+Tệp tải lên phải giới hạn loại file, dung lượng, quét bảo mật và lưu trữ riêng tư khi cần.
+Không cho phép Partner xem hồ sơ, hợp đồng, khoản thanh toán hoặc ghi chú của đối tác khác.
+Lưu audit log cho thay đổi trạng thái, giá trị hợp đồng, ngân sách, thanh toán và quyền truy cập.
+Có cơ chế báo cáo nội dung vi phạm, giả mạo kênh, traffic bất thường hoặc gian lận Affiliate.
+Có điều khoản về quyền sử dụng nội dung, thời hạn sử dụng, chỉnh sửa, gỡ nội dung và chấm dứt hợp tác.
+Không tự động công bố đối tác hoặc chiến dịch trước khi có sự chấp thuận của BNTGame và đối tác.
+Các nghĩa vụ thuế, xác minh danh tính, thanh toán xuyên biên giới và hợp đồng cần được rà soát theo quốc gia và mô hình vận hành thực tế.
+19. Yêu cầu UI/UX
+19.1. Website công khai
+Thiết kế responsive trên desktop, tablet và mobile.
+CTA rõ ràng; người dùng không cần tạo tài khoản trước khi gửi hồ sơ ban đầu.
+Form chia bước hoặc hiển thị trường động theo Partnership Type.
+Có lưu nháp nếu form dài; báo lỗi ngay tại trường dữ liệu.
+Không hiển thị mức phí, hoa hồng hoặc cam kết kết quả nếu chưa được BNTGame công bố.
+19.2. Partner Portal
+Dashboard ưu tiên trạng thái hiện tại và hành động tiếp theo.
+Mỗi campaign có trang chi tiết riêng: brief, timeline, deliverables, agreement và payment.
+Hiển thị rõ deadline, trạng thái duyệt và lý do yêu cầu chỉnh sửa.
+Ẩn hoàn toàn Affiliate nếu đối tác không tham gia Affiliate.
+Có thông báo khi trạng thái hoặc deadline thay đổi.
+19.3. Admin
+Bảng hồ sơ có tìm kiếm, lọc theo loại hình, trạng thái, quốc gia, người phụ trách và ngày gửi.
+Trang chi tiết Partner gom lịch sử application, proposal, campaign, agreement, payment và activity log.
+Có thao tác hàng loạt chỉ với các hành động an toàn; thao tác tài chính cần xác nhận.
+Có quyền tách biệt giữa người đề xuất thanh toán và người phê duyệt thanh toán.
+20. Phạm vi triển khai theo giai đoạn
+Giai đoạn
+Phạm vi
+Kết quả
+Phase 1 – MVP
+Trang /partnership; trang loại hình; form đăng ký; email xác nhận; Admin quản lý application; tạo partner; ghi chú và trạng thái; quản lý proposal/campaign cơ bản; upload hợp đồng; deliverables; thanh toán thủ công; phân quyền.
+Có thể tiếp nhận và vận hành các hợp tác không qua Affiliate.
+Phase 2
+Partner Portal; lời mời campaign; deliverable workflow; agreement versioning; payment history; media kit; báo cáo KPI; notification center.
+Đối tác tự theo dõi và hoàn thành công việc trên website.
+Phase 3
+Affiliate module tích hợp riêng; referral tracking; commission ledger; promo code; payout; tích hợp nền tảng/API; báo cáo nâng cao; hợp đồng điện tử nếu cần.
+Quản lý được cả Partnership truyền thống và Affiliate trên cùng nền tảng.
+21. Tiêu chí nghiệm thu (Acceptance Criteria)
+Khách truy cập có thể xem các loại hình hợp tác và gửi hồ sơ mà không cần đăng ký Affiliate.
+Form hỗ trợ nhiều loại hình và trường bổ sung theo lựa chọn.
+Admin nhận được hồ sơ, lọc, xem chi tiết, yêu cầu bổ sung, duyệt hoặc từ chối.
+Hệ thống tạo Partner Profile sau khi hồ sơ được chấp thuận theo quy tắc đã cấu hình.
+Admin có thể tạo hợp tác/campaign với phí cố định mà không tạo referral link.
+Admin có thể gắn deliverables, deadline, KPI, brief và tài liệu hợp đồng.
+Partner chỉ xem được dữ liệu của chính mình.
+Partner có thể nộp deliverable; Admin có thể duyệt hoặc yêu cầu chỉnh sửa và lưu lịch sử.
+Finance/Admin có thể ghi nhận khoản phải trả, duyệt, cập nhật đã thanh toán và đính kèm chứng từ.
+Affiliate chỉ xuất hiện khi được bật cho Partner; các khoản Affiliate được lưu tách biệt.
+Mọi thay đổi quan trọng về hợp đồng, ngân sách, trạng thái và thanh toán đều có audit log.
+Giao diện hoạt động tốt trên mobile và desktop; các trạng thái có nhãn dễ hiểu.
+22. Quyết định cần chốt trước khi phát triển
+Vấn đề
+Đề xuất mặc định
+Trạng thái
+Tên hiển thị
+BNTGame Partnership Program
+Chờ xác nhận
+Đối tác có cần tài khoản trước khi đăng ký?
+Không; cho phép gửi hồ sơ trước, tạo tài khoản/portal sau khi cần.
+Đề xuất
+Có công khai mức phí/hoa hồng?
+Không công khai mặc định; thương lượng theo từng đề xuất/campaign.
+Đề xuất
+Có cho phép chọn nhiều loại hình?
+Có; một hồ sơ có thể đề xuất nhiều hình thức.
+Đề xuất
+Affiliate có bắt buộc?
+Không; module riêng, bật theo thỏa thuận.
+Nguyên tắc cốt lõi
+Thanh toán tự động?
+MVP ghi nhận và đối soát thủ công; tích hợp sau.
+Đề xuất
+Có cần chat nội bộ?
+MVP dùng email + activity log; chat nội bộ để Phase 2/3.
+Đề xuất
+Ai duyệt ngân sách/thanh toán?
+Partnership Manager đề xuất, Finance/Admin duyệt theo phân quyền.
+Đề xuất
+23. Kết luận và nguyên tắc không được hiểu sai
+Partnership là hệ thống quản lý quan hệ và hoạt động hợp tác tổng thể của BNTGame.
+Affiliate chỉ là một loại hình hợp tác, không phải tên gọi chung cho toàn bộ chương trình.
+Một Creator có thể nhận phí cố định cho video mà không cần link, mã giới thiệu hoặc commission.
+Một cộng đồng có thể nhận phí tài trợ banner hoặc quà tặng mà không cần tracking đơn hàng.
+Một đối tác có thể tham gia nhiều chiến dịch, mỗi chiến dịch có ngân sách, KPI, deliverables và thỏa thuận khác nhau.
+Website công khai dùng để giới thiệu và nhận hồ sơ; Partner Portal dùng để thực hiện công việc; Admin dùng để quản lý và kiểm soát.
+Không triển khai Affiliate tracking hoặc payout cho đối tác không tham gia Affiliate.
+Phụ lục A – Sitemap tổng hợp
+PUBLIC WEBSITE/partnership/partnership/creator/partnership/streamer/partnership/community/partnership/sponsorship/partnership/business/partnership/affiliate/partnership/applyPARTNER PORTAL/partner/login/partner/dashboard/partner/profile/partner/applications/partner/proposals/partner/campaigns/partner/campaigns/{id}/partner/deliverables/partner/agreements/partner/payments/partner/resources/partner/affiliate   (chỉ khi được kích hoạt)ADMIN/admin/partnership/overview/admin/partnership/partners/admin/partnership/applications/admin/partnership/proposals/admin/partnership/types/admin/partnership/campaigns/admin/partnership/agreements/admin/partnership/deliverables/admin/partnership/budgets/admin/partnership/payments/admin/partnership/affiliate/admin/partnership/reports/admin/partnership/settings
+Phụ lục B – Nguyên tắc triển khai kỹ thuật
+Tách domain logic Partnership khỏi Affiliate để tránh phụ thuộc chéo.
+Dùng transaction/database constraints cho các thao tác tài chính và ledger.
+Lưu tiền theo decimal và lưu currency code; không dùng floating point cho số tiền.
+Lưu thời gian theo UTC và hiển thị theo timezone người dùng/chiến dịch.
+Mọi file hợp đồng và chứng từ cần quyền truy cập riêng tư, signed URL hoặc cơ chế tương đương.
+API admin phải kiểm tra permission ở server; không chỉ ẩn nút trên giao diện.
+Có backup, log lỗi, rate limit form công khai, chống spam và CAPTCHA/risk checks khi cần.
+Thiết kế trạng thái và form theo cấu hình để bổ sung loại hình hợp tác mà không phải viết lại toàn bộ module.

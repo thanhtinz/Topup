@@ -1,6 +1,6 @@
 import { prisma } from "../src/lib/db";
 import { applyBalance } from "../src/lib/wallet";
-import { failOrderWithRefund, refundOrder, newOrderCode } from "../src/lib/orders";
+import { failOrderWithRefund, refundOrder, nextOrderCode } from "../src/lib/orders";
 import { assertTestDb } from "./guard";
 
 async function main() {
@@ -19,7 +19,7 @@ async function main() {
         items: { create: { packageId: pkg.id, qty: 1, priceCents: 1000, fieldsJson: {}, status: "FAILED" } },
       },
     });
-    const code = newOrderCode(created.id);
+    const code = await nextOrderCode(tx, pkg.gameId);
     await tx.order.update({ where: { id: created.id }, data: { code } });
     return { ...created, code };
   });

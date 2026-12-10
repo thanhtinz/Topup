@@ -1,0 +1,12 @@
+import { publicOrderNote } from "@/lib/orders";
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+ok("note FZR_HTTP bị ẩn", publicOrderNote("Đối soát tay: FZR_HTTP_500") === null);
+ok("note ERIS_CODE bị ẩn", publicOrderNote("Đối soát tay: ERIS_CODE_12") === null);
+ok("note RG lỗi thô bị ẩn", publicOrderNote("Đối soát tay: RG_ORDER_FAILED: supplier timeout") === null);
+ok("note escalate bị ẩn", publicOrderNote("Giao một phần 1/2 [RECOVERY_ESCALATED] quá 48 giờ") === null);
+ok("note chờ admin bị ẩn", publicOrderNote("Chờ admin: nguồn của gói bị khoá theo chế độ game") === null);
+ok("note giao một phần an toàn được hiện", publicOrderNote("Giao một phần 1/2 — đã hoàn phần chưa giao") === "Giao một phần 1/2 — đã hoàn phần chưa giao");
+ok("null -> null", publicOrderNote(null) === null);
+console.log(`KẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

@@ -1,0 +1,17 @@
+import { assertTestDb } from "./guard";
+import { sniffFileKind, svgIsSafe } from "@/lib/upload-check";
+assertTestDb();
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2]);
+const jpg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2]);
+ok("PNG thật -> png", sniffFileKind(png) === "png");
+ok("JPEG thật -> jpg", sniffFileKind(jpg) === "jpg");
+ok("HTML đội lốt ảnh -> null", sniffFileKind(Buffer.from("<html><script>alert(1)</script></html>")) === null);
+ok("SVG sạch -> svg", sniffFileKind(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>')) === "svg");
+ok("SVG có script -> null", sniffFileKind(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>')) === null);
+ok("SVG có onload -> null", sniffFileKind(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>')) === null);
+ok("PDF thật -> pdf", sniffFileKind(Buffer.from("%PDF-1.7 blah")) === "pdf");
+ok("svgIsSafe chặn javascript:", !svgIsSafe('<svg><a href="javascript:alert(1)"><text>x</text></a></svg>'));
+console.log(`\nKẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

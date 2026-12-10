@@ -3,20 +3,32 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { isHtmlContent, sanitizePostHtml } from "@/lib/sanitize";
+import { getPrefs } from "@/lib/prefs";
+import { dict } from "@/lib/i18n";
+import { pPart, type PDict } from "@/lib/i18n-parts/p";
 
 export const dynamic = "force-dynamic";
 
-const CAT: Record<string, string> = { TIN_TUC: "Tin tức", HUONG_DAN: "Hướng dẫn", SU_KIEN: "Sự kiện" };
+function catLabel(cat: string, t: PDict) {
+  return cat === "HUONG_DAN" ? t.p_blog_cat_guide : cat === "SU_KIEN" ? t.p_blog_cat_event : t.p_blog_cat_news;
+}
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const post = await prisma.post.findUnique({ where: { slug }, select: { title: true, excerpt: true, published: true } });
-  if (!post || !post.published) return { title: "Bài viết — BNTGame" };
+  if (!post || !post.published) {
+    const prefs = await getPrefs();
+    const t = { ...dict(prefs.lang), ...pPart(prefs.lang) };
+    return { title: t.p_blog_post_fallback };
+  }
   return { title: `${post.title} — BNTGame`, description: post.excerpt };
 }
 
 export default async function BlogPostPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
+  const prefs = await getPrefs();
+  const t = { ...dict(prefs.lang), ...pPart(prefs.lang) };
+  const locale = prefs.lang === "en" ? "en-US" : "vi-VN";
   const post = await prisma.post.findUnique({ where: { slug } });
   if (!post || !post.published) notFound();
   const htmlBody = isHtmlContent(post.content) ? sanitizePostHtml(post.content) : null;
@@ -30,10 +42,10 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
   return (
     <main className="bsx">
       <div className="container" style={{ maxWidth: 760, paddingTop: 28, paddingBottom: 52 }}>
-        <p style={{ marginBottom: 12 }}><Link href="/blog" style={{ fontWeight: 600 }}>← Tất cả bài viết</Link></p>
-        <span className="crt-badge blue">{CAT[post.category] ?? "Tin tức"}</span>
+        <p style={{ marginBottom: 12 }}><Link href="/blog" style={{ fontWeight: 600 }}>{t.p_blog_all_posts}</Link></p>
+        <span className="crt-badge blue">{catLabel(post.category, t)}</span>
         <h1 style={{ fontSize: 28, lineHeight: 1.3, margin: "10px 0 8px" }}>{post.title}</h1>
-        {post.publishedAt && <p className="muted" style={{ marginBottom: 16 }}>{post.publishedAt.toLocaleDateString("vi-VN")}</p>}
+        {post.publishedAt && <p className="muted" style={{ marginBottom: 16 }}>{post.publishedAt.toLocaleDateString(locale)}</p>}
         {post.coverUrl ? <img src={post.coverUrl} alt="" style={{ width: "100%", borderRadius: 16, marginBottom: 20 }} referrerPolicy="no-referrer" /> : null}
         {htmlBody ? (
           <div className="post-body" dangerouslySetInnerHTML={{ __html: htmlBody }} />
@@ -46,11 +58,11 @@ export default async function BlogPostPage({ params }: { params: Promise<{ slug:
         )}
         {others.length > 0 && (
           <div style={{ marginTop: 30, borderTop: "1px solid #E6EDF6", paddingTop: 18 }}>
-            <h3 style={{ marginBottom: 10 }}>Bài viết khác</h3>
+            <h3 style={{ marginBottom: 10 }}>{t.p_blog_others}</h3>
             {others.map((o) => (
               <p key={o.slug} style={{ marginBottom: 6 }}>
                 <Link href={`/blog/${o.slug}`} style={{ fontWeight: 600 }}>{o.title}</Link>
-                <span className="muted"> · {CAT[o.category] ?? "Tin tức"}</span>
+                <span className="muted"> · {catLabel(o.category, t)}</span>
               </p>
             ))}
           </div>

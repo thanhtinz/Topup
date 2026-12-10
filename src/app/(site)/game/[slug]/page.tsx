@@ -11,18 +11,20 @@ import BuyPanel from "./BuyPanel";
 import WishlistBtn from "@/components/WishlistBtn";
 import GameNotifyBtn from "@/components/GameNotifyBtn";
 import { liveFlashMap } from "@/lib/flashsale";
+import { userDiscountPercent } from "@/lib/discounts";
 import UidGuide from "./UidGuide";
 import DescCard from "./DescCard";
+import { TrackRecentGame } from "@/components/RecentGames";
+import GameCard from "@/components/GameCard";
+import GiftcodeCard from "./GiftcodeCard";
 import Reviews from "./Reviews";
 import SteamTopup from "./SteamTopup";
-import SteamGift from "./SteamGift";
 import { steamConfig, STEAM_SLUG } from "@/lib/steam";
-import { giftConfig, giftGameImage, GIFT_SLUG } from "@/lib/steamgift";
 import Telegram from "./Telegram";
 import { telegramConfig, telegramPackages, ensureTelegramCatalog, TG_SLUG } from "@/lib/telegram";
 import { getSettings } from "@/lib/settings";
 import type { Metadata } from "next";
-import { getGameSeo, gameTitle, gameDescription, gameJsonLd, SITE_BASE } from "@/lib/seo";
+import { getGameSeo, gameTitle, gameDescription, gameJsonLd, SITE_BASE, jsonLdSafe } from "@/lib/seo";
 
 
 const IcoBag = () => (
@@ -71,7 +73,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 
-async function GamePageInner({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ err?: string; msg?: string; pkg?: string; quick?: string }> }) {
+async function GamePageInner({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ err?: string; msg?: string; pkg?: string; quick?: string; q?: string; type?: string; collection?: string; page?: string }> }) {
   const { slug } = await params;
   const { err, msg, pkg: pkgParam, quick } = await searchParams;
   if (slug === TG_SLUG) await ensureTelegramCatalog();
@@ -84,7 +86,23 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
   const [user, prefs] = await Promise.all([getCurrentUser(), getPrefs()]);
   const ptsCfg = await pointsConfig();
   const vipInfo = user && ptsCfg.enabled ? await userTier(user.id) : null;
+  const userDiscPct = user ? await userDiscountPercent(user.id, game.id).catch(() => 0) : 0;
   const t = dict(prefs.lang);
+  const siteSettings = await getSettings();
+  let gcMatch: { codes: string[]; expired: string[]; guide: string } | null = null;
+  if (siteSettings.module_giftcodes !== "0") {
+    const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "");
+    const gcGames = await prisma.giftCodeGame.findMany({ where: { active: true }, select: { id: true, name: true, redeemGuide: true } });
+    const hit = gcGames.find((g) => norm(g.name) === norm(game.name));
+    if (hit) {
+      const rows = await prisma.giftCode.findMany({ where: { gameId: hit.id, hidden: false }, orderBy: [{ status: "asc" }, { firstSeenAt: "desc" }], take: 60, select: { code: true, status: true } });
+      gcMatch = {
+        codes: rows.filter((r) => r.status === "ACTIVE").slice(0, 30).map((r) => r.code),
+        expired: rows.filter((r) => r.status !== "ACTIVE").slice(0, 30).map((r) => r.code),
+        guide: hit.redeemGuide,
+      };
+    }
+  }
   const flashMap = await liveFlashMap(pkgs.map((p) => p.id));
   const flashEnds = flashMap.size ? [...flashMap.values()].map((f) => f.endsAt).sort((a, b) => a.getTime() - b.getTime())[0] : null;
   let wishedGame = false;
@@ -124,8 +142,32 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
     : new Set<number>();
   const en = prefs.lang === "en";
   const starCounts: Record<number, number> = { 1: starCount(1), 2: starCount(2), 3: starCount(3), 4: starCount(4), 5: starCount(5) };
+  const relatedRaw = await prisma.game.findMany({
+    where: { active: true, id: { not: game.id }, ...(game.genre ? { genre: game.genre } : {}) },
+    include: { packages: { where: { active: true }, orderBy: { priceCents: "asc" } } },
+    orderBy: { soldCount: "desc" },
+    take: 16,
+  });
+  const related = relatedRaw
+    .filter((g) => gameVisible(g, g.packages.map((p) => p.provider)) && visiblePackages(g, g.packages).length > 0)
+    .slice(0, 8)
+    .map((g) => ({ slug: g.slug, name: g.name, cover: g.cover, regions: g.regions, fromCents: visiblePackages(g, g.packages)[0]?.priceCents ?? null, ratingAvg: g.ratingAvg, ratingCount: g.ratingCount, soldCount: g.soldCount }));
+  const relatedNode = related.length > 0 ? (
+    <div style={{ marginTop: 28 }}>
+      <div className="section-head">
+        <div>
+          <h2>{en ? "Similar games" : "Game tương tự"}</h2>
+          <p>{en ? "More games you may like" : "Thêm game cùng thể loại bạn có thể thích"}</p>
+        </div>
+      </div>
+      <div className="grid">
+        {related.map((g) => <GameCard key={g.slug} game={g} cur={prefs.cur} lang={prefs.lang} t={t} />)}
+      </div>
+    </div>
+  ) : null;
   const reviewsNode = (
     <Reviews
+      t={t}
       slug={game.slug}
       ratingAvg={game.ratingAvg}
       ratingCount={game.ratingCount}
@@ -152,6 +194,7 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
           {err && <div className="form-err" style={{ maxWidth: 600, margin: "0 auto 16px" }}>{err}</div>}
           {msg && <div className="form-ok" style={{ maxWidth: 600, margin: "0 auto 16px" }}>{msg}</div>}
           <SteamTopup
+            t={t}
             loggedIn={!!user}
             balanceCents={user?.balanceCents ?? 0}
             unitPriceCents={cfg.unitPriceCents}
@@ -167,39 +210,6 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
             </div>
           )}
           <div style={{ maxWidth: 600, margin: "0 auto" }}>{reviewsNode}</div>
-        </div>
-      </main>
-    );
-  }
-
-  if (game.slug === GIFT_SLUG) {
-    const cfg = await giftConfig();
-    if (!cfg.enabled) notFound();
-    const [giftRows, giftTotal] = await Promise.all([
-      prisma.steamGiftGame.findMany({ where: { active: true }, select: { appid: true, name: true }, orderBy: { rank: "asc" }, take: 24 }),
-      prisma.steamGiftGame.count({ where: { active: true } }),
-    ]);
-    return (
-      <main className="section" style={{ paddingTop: 24 }}>
-        <div className="container">
-          <p className="crumb">
-            <Link href="/">{t.nav_home}</Link> / <Link href="/games">{t.all_games}</Link> / <span>{game.name}</span>
-          </p>
-          {err && <div className="form-err" style={{ maxWidth: 1080, margin: "0 auto 16px" }}>{err}</div>}
-          {msg && <div className="form-ok" style={{ maxWidth: 1080, margin: "0 auto 16px" }}>{msg}</div>}
-          <SteamGift
-            loggedIn={!!user}
-            balanceCents={user?.balanceCents ?? 0}
-            initialGames={giftRows.map((g) => ({ appid: g.appid, name: g.name, image: giftGameImage(g.appid) }))}
-            totalGames={giftTotal}
-            cur={prefs.cur}
-            lang={prefs.lang}
-          />
-          {game.description && (
-            <div style={{ maxWidth: 1080, margin: "18px auto 0" }}>
-            </div>
-          )}
-          <div style={{ maxWidth: 1080, margin: "0 auto" }}>{reviewsNode}</div>
         </div>
       </main>
     );
@@ -242,10 +252,17 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
           {msg && <div className="form-ok" style={{ marginTop: 16 }}>{msg}</div>}
           <div style={{ marginTop: 16 }}>
             <Telegram
+              t={t}
               stars={packs.stars}
               premium={packs.premium}
               loggedIn={!!user}
               balanceCents={user?.balanceCents ?? 0}
+              userPoints={user?.points ?? 0}
+              pointsEnabled={ptsCfg.enabled}
+              pointsMaxPct={ptsCfg.maxPayPercent}
+              vipName={vipInfo?.tier && vipInfo.tier.discountPercent > 0 ? vipInfo.tier.name : null}
+              vipPct={vipInfo?.tier?.discountPercent ?? 0}
+              userDiscPct={userDiscPct}
               cur={prefs.cur}
               lang={prefs.lang}
             />
@@ -267,14 +284,14 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
             <div className="game-top-banner">
               <img src={game.bannerUrl} alt={game.name} referrerPolicy="no-referrer" />
               <div className="wish-float" style={{ display: "flex", gap: 8 }}>
-                <GameNotifyBtn gameId={game.id} initial={notifySub} loggedIn={!!user} />
-                <WishlistBtn gameId={game.id} initial={wishedGame} loggedIn={!!user} />
+                <GameNotifyBtn gameId={game.id} initial={notifySub} loggedIn={!!user} t={t} />
+                <WishlistBtn gameId={game.id} initial={wishedGame} loggedIn={!!user} t={t} />
               </div>
             </div>
           ) : (
             <div className="wish-float" style={{ display: "flex", gap: 8 }}>
-              <GameNotifyBtn gameId={game.id} initial={notifySub} loggedIn={!!user} />
-              <WishlistBtn gameId={game.id} initial={wishedGame} loggedIn={!!user} />
+              <GameNotifyBtn gameId={game.id} initial={notifySub} loggedIn={!!user} t={t} />
+              <WishlistBtn gameId={game.id} initial={wishedGame} loggedIn={!!user} t={t} />
             </div>
           )}
           <div className="game-top-body">
@@ -301,7 +318,21 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
             </div>
           </div>
         </div>
+        <TrackRecentGame slug={game.slug} name={game.name} cover={game.cover} />
         {game.description && <DescCard title={en ? "Product description" : "Mô tả sản phẩm"} text={game.description} />}
+        {siteSettings.module_giftcodes !== "0" && (
+          <GiftcodeCard
+            codes={gcMatch?.codes ?? []}
+            expired={gcMatch?.expired ?? []}
+            guide={gcMatch?.guide ?? ""}
+            title={en ? "Gift codes" : "Giftcode"}
+            emptyText={en ? "No active gift codes for this game yet — new codes are synced hourly." : "Game này chưa có giftcode đang hoạt động — mã mới được đồng bộ mỗi giờ."}
+            guideTitle={en ? "How to redeem" : "Cách nhập code"}
+            expiredTitle={en ? "Possibly expired codes" : "Mã có thể đã hết hạn"}
+            copyLabel={en ? "Copy" : "Sao chép"}
+            copiedLabel={en ? "Copied" : "Đã chép"}
+          />
+        )}
         {err && <div className="form-err" style={{ marginTop: 16 }}>{err}</div>}
         {msg && <div className="form-ok" style={{ marginTop: 16 }}>{msg}</div>}
         <BuyPanel
@@ -313,6 +344,7 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
           pointsMaxPct={ptsCfg.maxPayPercent}
           vipName={vipInfo?.tier && vipInfo.tier.discountPercent > 0 ? vipInfo.tier.name : null}
           vipPct={vipInfo?.tier?.discountPercent ?? 0}
+          userDiscPct={userDiscPct}
           fields={fields}
           methodFields={methodFields}
           cur={prefs.cur}
@@ -321,7 +353,7 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
           packages={pkgs.map((p) => {
             const f = flashMap.get(p.id);
             return {
-              id: p.id, name: p.name, region: p.region, method: p.method,
+              id: p.id, name: p.name, region: p.region, method: p.method, platform: p.platform,
               priceCents: f ? f.salePriceCents : p.priceCents,
               listPriceCents: f ? Math.max(p.listPriceCents ?? 0, p.priceCents) : p.listPriceCents,
               imageUrl: p.imageUrl,
@@ -329,9 +361,11 @@ async function GamePageInner({ params, searchParams }: { params: Promise<{ slug:
           })}
           initialPkgId={initialPkgId}
           initialFields={initialFields}
+          giftEnabled={siteSettings.module_gifts !== "0"}
         />
 
         {reviewsNode}
+        {relatedNode}
       </div>
     </main>
   );
@@ -344,7 +378,7 @@ export default async function GamePage(props: { params: Promise<{ slug: string }
   const ld = seo ? gameJsonLd(seo, prefs?.lang === "en") : null;
   return (
     <>
-      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(ld) }} />}
+      {ld && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdSafe(ld) }} />}
       <GamePageInner {...props} />
     </>
   );

@@ -1,9 +1,12 @@
 import Link from "next/link";
+import { getPrefs } from "@/lib/prefs";
+import { dVi, dEn } from "@/lib/i18n-parts/d";
 
-export const metadata = {
-  title: "Tài liệu API đấu nối — BNTGame",
-  description: "Tài liệu API BNTGame cho khách đấu nối: danh mục game & gói, số dư ví, tạo đơn nạp và tra trạng thái đơn bằng API key.",
-};
+export async function generateMetadata(): Promise<import("next").Metadata> {
+  const prefs = await getPrefs();
+  const t = prefs.lang === "en" ? dEn : dVi;
+  return { title: t.d_meta_title, description: t.d_meta_desc };
+}
 
 const BASE = "https://bntgame.com/api/v1";
 
@@ -21,48 +24,48 @@ function Endpoint({ method, path, title, children }: { method: string; path: str
   );
 }
 
-export default function ApiDocsPage() {
+export default async function ApiDocsPage() {
+  const prefs = await getPrefs();
+  const t = prefs.lang === "en" ? dEn : dVi;
   return (
     <main className="bsx">
       <div className="container" style={{ maxWidth: 880, paddingTop: 28, paddingBottom: 56 }}>
-        <h1 style={{ fontSize: 27, marginBottom: 8 }}>Tài liệu API đấu nối</h1>
-        <p className="muted" style={{ maxWidth: 760, marginBottom: 20 }}>
-          API dành cho khách hàng muốn tích hợp BNTGame vào hệ thống của mình (web đại lý, bot, app): lấy danh mục game & gói theo thời gian thực,
-          kiểm tra số dư ví, tạo đơn nạp tự động và tra trạng thái đơn. Tiền của mọi đơn API được trừ trực tiếp từ ví BNTGame của bạn.
-        </p>
+        <h1 style={{ fontSize: 27, marginBottom: 8 }}>{t.d_title}</h1>
+        <p className="muted" style={{ maxWidth: 760, marginBottom: 20 }}>{t.d_intro}</p>
 
         <section className="docs-sec">
-          <h3>Bắt đầu nhanh</h3>
+          <h3>{t.d_quickstart}</h3>
           <ol className="docs-list">
-            <li>Đăng nhập BNTGame, vào <Link href="/account/api-keys"><strong>Tài khoản → API đấu nối</strong></Link> và tạo API key. Khoá chỉ hiển thị một lần — lưu lại ngay.</li>
-            <li>Nạp tiền vào ví BNTGame của bạn (đơn API trừ từ ví này).</li>
-            <li>Gọi API với header xác thực bên dưới. Base URL: <code>{BASE}</code></li>
+            <li>{t.d_qs1_a} <Link href="/account/api-keys"><strong>{t.d_qs1_link}</strong></Link> {t.d_qs1_b}</li>
+            <li>{t.d_qs2}</li>
+            <li>{t.d_qs3_a} <code>{BASE}</code></li>
           </ol>
         </section>
 
         <section className="docs-sec">
-          <h3>Xác thực</h3>
-          <p>Mọi yêu cầu phải kèm API key theo một trong hai cách:</p>
+          <h3>{t.d_auth}</h3>
+          <p>{t.d_auth_p}</p>
           <Code>{`Authorization: Bearer bntg_live_xxxxxxxxxxxxxxxxxxxxxxxx
 # hoặc
 X-Api-Key: bntg_live_xxxxxxxxxxxxxxxxxxxxxxxx`}</Code>
-          <p>Khoá bị thu hồi hoặc tài khoản bị khoá sẽ nhận <code>401 UNAUTHORIZED</code>. Giới hạn tốc độ: <strong>240 yêu cầu/phút</strong> cho mỗi khoá (vượt quá nhận <code>429 RATE_LIMITED</code>).</p>
+          <p>{t.d_auth_note_a} <code>401 UNAUTHORIZED</code>. {t.d_auth_note_b} <strong>240 {t.d_rate_unit}</strong> {t.d_auth_note_c} <code>429 RATE_LIMITED</code>).</p>
         </section>
 
         <section className="docs-sec">
-          <h3>Quy ước chung</h3>
+          <h3>{t.d_conventions}</h3>
           <ul className="docs-list">
-            <li>Định dạng JSON. Thành công: <code>{`{ "ok": true, "data": { ... } }`}</code> — Lỗi: <code>{`{ "ok": false, "error": { "code": "...", "message": "..." } }`}</code>.</li>
-            <li>Mọi số tiền là <strong>USD cent</strong> (100 = $1.00), trường <code>currency</code> luôn là <code>USD</code>.</li>
-            <li>Chỉ gọi qua HTTPS. Giữ khoá bí mật phía máy chủ của bạn — không nhúng khoá vào mã nguồn phía trình duyệt/app công khai.</li>
+            <li>{t.d_conv1_a} <code>{`{ "ok": true, "data": { ... } }`}</code> {t.d_conv1_b} <code>{`{ "ok": false, "error": { "code": "...", "message": "..." } }`}</code>.</li>
+            <li>{t.d_conv2_a} <strong>{t.d_usd_cent}</strong> {t.d_conv2_b} <code>currency</code> {t.d_conv2_c} <code>USD</code>.</li>
+            <li>{t.d_conv3}</li>
           </ul>
         </section>
 
-        <Endpoint method="GET" path="/games" title="Danh mục game và gói đang bán, kèm định nghĩa các trường nạp (fields) của từng game để bạn biết cần gửi gì khi tạo đơn.">
-          <Code>{`curl ${BASE}/games -H "Authorization: Bearer <API_KEY>"`}</Code>
+        <Endpoint method="GET" path="/games" title={t.d_ep_games}>
+          <Code>{`curl "${BASE}/games?page=1" -H "Authorization: Bearer <API_KEY>"`}</Code>
           <Code>{`{
   "ok": true,
   "data": {
+    "pagination": { "page": 1, "pageSize": 30, "total": 186, "totalPages": 7 },
     "games": [
       {
         "id": 12, "slug": "free-fire", "name": "Free Fire", "genre": "Battle Royale",
@@ -79,22 +82,22 @@ X-Api-Key: bntg_live_xxxxxxxxxxxxxxxxxxxxxxxx`}</Code>
 }`}</Code>
         </Endpoint>
 
-        <Endpoint method="GET" path="/balance" title="Số dư ví và điểm hiện tại của tài khoản sở hữu khoá.">
+        <Endpoint method="GET" path="/balance" title={t.d_ep_balance}>
           <Code>{`curl ${BASE}/balance -H "Authorization: Bearer <API_KEY>"
 
 { "ok": true, "data": { "balanceCents": 125000, "points": 340, "currency": "USD" } }`}</Code>
         </Endpoint>
 
-        <Endpoint method="POST" path="/orders" title="Tạo đơn nạp và trừ tiền từ ví. Đơn được xử lý tự động ngay sau khi tạo.">
+        <Endpoint method="POST" path="/orders" title={t.d_ep_create_order}>
           <div className="docs-table-wrap">
             <table className="docs-table">
-              <thead><tr><th>Tham số</th><th>Bắt buộc</th><th>Mô tả</th></tr></thead>
+              <thead><tr><th>{t.d_th_param}</th><th>{t.d_th_required}</th><th>{t.d_th_desc}</th></tr></thead>
               <tbody>
-                <tr><td><code>packageId</code></td><td>Có</td><td>ID gói lấy từ <code>GET /games</code></td></tr>
-                <tr><td><code>qty</code></td><td>Không</td><td>Số lượng 1–10, mặc định 1</td></tr>
-                <tr><td><code>fields</code></td><td>Theo gói</td><td>Thông tin nạp của khách (vd <code>{`{ "uid": "512345678" }`}</code>) — các trường bắt buộc xem ở <code>fields</code>/<code>methodFields</code> của game</td></tr>
-                <tr><td><code>promoCode</code></td><td>Không</td><td>Mã giảm giá của web</td></tr>
-                <tr><td><code>clientRef</code></td><td>Không</td><td>Mã tham chiếu của hệ thống bạn (4–64 ký tự chữ/số, <code>-</code>, <code>_</code>). Gửi lại cùng <code>clientRef</code> sẽ trả về đơn cũ thay vì tạo đơn mới — dùng để chống trùng đơn khi mạng chập chờn</td></tr>
+                <tr><td><code>packageId</code></td><td>{t.d_yes}</td><td>{t.d_p_packageid} <code>GET /games</code></td></tr>
+                <tr><td><code>qty</code></td><td>{t.d_no}</td><td>{t.d_p_qty}</td></tr>
+                <tr><td><code>fields</code></td><td>{t.d_per_package}</td><td>{t.d_p_fields_a} <code>{`{ "uid": "512345678" }`}</code>{t.d_p_fields_b} <code>fields</code>/<code>methodFields</code> {t.d_p_fields_c}</td></tr>
+                <tr><td><code>promoCode</code></td><td>{t.d_no}</td><td>{t.d_p_promo}</td></tr>
+                <tr><td><code>clientRef</code></td><td>{t.d_yes}</td><td>{t.d_cref_a} <code>-</code>{t.d_cref_b} <code>_</code>{t.d_cref_c} <code>CLIENT_REF_REQUIRED</code>{t.d_cref_d} <code>clientRef</code> {t.d_cref_e}</td></tr>
               </tbody>
             </table>
           </div>
@@ -114,55 +117,55 @@ X-Api-Key: bntg_live_xxxxxxxxxxxxxxxxxxxxxxxx`}</Code>
     "duplicated": false
   }
 }`}</Code>
-          <p>HTTP 201 khi tạo mới; gọi lại với cùng <code>clientRef</code> trả HTTP 200 và <code>"duplicated": true</code>.</p>
+          <p>{t.d_created_note_a} <code>clientRef</code> {t.d_created_note_b} <code>"duplicated": true</code>.</p>
         </Endpoint>
 
-        <Endpoint method="GET" path="/orders/{code}" title="Tra trạng thái một đơn theo mã đơn (NAPxxxxxx) của chính tài khoản bạn.">
+        <Endpoint method="GET" path="/orders/{code}" title={t.d_ep_get_order}>
           <Code>{`curl ${BASE}/orders/NAP100123 -H "Authorization: Bearer <API_KEY>"`}</Code>
         </Endpoint>
 
-        <Endpoint method="GET" path="/orders" title="Danh sách 20 đơn gần nhất của tài khoản.">
+        <Endpoint method="GET" path="/orders" title={t.d_ep_list_orders}>
           <Code>{`curl ${BASE}/orders -H "Authorization: Bearer <API_KEY>"`}</Code>
         </Endpoint>
 
         <section className="docs-sec">
-          <h3>Trạng thái đơn</h3>
+          <h3>{t.d_status_title}</h3>
           <div className="docs-table-wrap">
             <table className="docs-table">
-              <thead><tr><th>Trạng thái</th><th>Ý nghĩa</th></tr></thead>
+              <thead><tr><th>{t.d_th_status}</th><th>{t.d_th_meaning}</th></tr></thead>
               <tbody>
-                <tr><td><code>PENDING</code></td><td>Đơn vừa tạo, đang chờ xử lý</td></tr>
-                <tr><td><code>PROCESSING</code></td><td>Đang nạp cho khách</td></tr>
-                <tr><td><code>PARTIAL</code></td><td>Đã giao một phần</td></tr>
-                <tr><td><code>DELIVERED</code></td><td>Đã giao thành công</td></tr>
-                <tr><td><code>FAILED</code></td><td>Nạp thất bại — tiền được xử lý hoàn theo chính sách</td></tr>
-                <tr><td><code>REFUNDED</code></td><td>Đã hoàn tiền về ví</td></tr>
-                <tr><td><code>CANCELLED</code></td><td>Đơn đã huỷ</td></tr>
+                <tr><td><code>PENDING</code></td><td>{t.d_st_pending}</td></tr>
+                <tr><td><code>PROCESSING</code></td><td>{t.d_st_processing}</td></tr>
+                <tr><td><code>PARTIAL</code></td><td>{t.d_st_partial}</td></tr>
+                <tr><td><code>DELIVERED</code></td><td>{t.d_st_delivered}</td></tr>
+                <tr><td><code>FAILED</code></td><td>{t.d_st_failed}</td></tr>
+                <tr><td><code>REFUNDED</code></td><td>{t.d_st_refunded}</td></tr>
+                <tr><td><code>CANCELLED</code></td><td>{t.d_st_cancelled}</td></tr>
               </tbody>
             </table>
           </div>
         </section>
 
         <section className="docs-sec">
-          <h3>Mã lỗi</h3>
+          <h3>{t.d_errors_title}</h3>
           <div className="docs-table-wrap">
             <table className="docs-table">
-              <thead><tr><th>HTTP</th><th>code</th><th>Ý nghĩa</th></tr></thead>
+              <thead><tr><th>HTTP</th><th>code</th><th>{t.d_th_meaning}</th></tr></thead>
               <tbody>
-                <tr><td>400</td><td><code>BAD_JSON</code> / <code>BAD_PACKAGE</code> / <code>BAD_QTY</code> / <code>BAD_FIELDS</code> / <code>BAD_CLIENT_REF</code></td><td>Dữ liệu gửi lên không hợp lệ</td></tr>
-                <tr><td>400</td><td><code>PACKAGE_UNAVAILABLE</code></td><td>Gói không tồn tại hoặc đang tắt</td></tr>
-                <tr><td>400</td><td><code>MISSING_FIELD</code></td><td>Thiếu trường nạp bắt buộc của gói</td></tr>
-                <tr><td>400</td><td><code>PROMO_INVALID</code></td><td>Mã giảm giá không hợp lệ / không đủ điều kiện</td></tr>
-                <tr><td>401</td><td><code>UNAUTHORIZED</code></td><td>API key sai, đã thu hồi, hoặc tài khoản bị khoá</td></tr>
-                <tr><td>402</td><td><code>INSUFFICIENT_BALANCE</code></td><td>Số dư ví không đủ</td></tr>
-                <tr><td>404</td><td><code>ORDER_NOT_FOUND</code></td><td>Không có đơn với mã này thuộc tài khoản của bạn</td></tr>
-                <tr><td>409</td><td><code>FLASH_SOLD_OUT</code></td><td>Suất giá Flash Sale của gói đã hết</td></tr>
-                <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>Quá 240 yêu cầu/phút cho khoá này</td></tr>
-                <tr><td>500</td><td><code>ORDER_FAILED</code></td><td>Lỗi hệ thống khi tạo đơn — thử lại (dùng <code>clientRef</code> để tránh trùng)</td></tr>
+                <tr><td>400</td><td><code>BAD_JSON</code> / <code>BAD_PACKAGE</code> / <code>BAD_QTY</code> / <code>BAD_FIELDS</code> / <code>BAD_CLIENT_REF</code></td><td>{t.d_e_bad_data}</td></tr>
+                <tr><td>400</td><td><code>PACKAGE_UNAVAILABLE</code></td><td>{t.d_e_package_unavailable}</td></tr>
+                <tr><td>400</td><td><code>MISSING_FIELD</code></td><td>{t.d_e_missing_field}</td></tr>
+                <tr><td>400</td><td><code>PROMO_INVALID</code></td><td>{t.d_e_promo_invalid}</td></tr>
+                <tr><td>401</td><td><code>UNAUTHORIZED</code></td><td>{t.d_e_unauthorized}</td></tr>
+                <tr><td>402</td><td><code>INSUFFICIENT_BALANCE</code></td><td>{t.d_e_insufficient}</td></tr>
+                <tr><td>404</td><td><code>ORDER_NOT_FOUND</code></td><td>{t.d_e_order_not_found}</td></tr>
+                <tr><td>409</td><td><code>FLASH_SOLD_OUT</code></td><td>{t.d_e_flash_sold_out}</td></tr>
+                <tr><td>429</td><td><code>RATE_LIMITED</code></td><td>{t.d_e_rate_limited}</td></tr>
+                <tr><td>500</td><td><code>ORDER_FAILED</code></td><td>{t.d_e_order_failed_a} <code>clientRef</code> {t.d_e_order_failed_b}</td></tr>
               </tbody>
             </table>
           </div>
-          <p style={{ marginTop: 14 }}>Cần hỗ trợ tích hợp? Vào <Link href="/support"><strong>Kênh hỗ trợ</strong></Link> và gửi ticket kèm mã đơn/khoá (chỉ gửi 17 ký tự đầu của khoá, không gửi toàn bộ khoá).</p>
+          <p style={{ marginTop: 14 }}>{t.d_support_a} <Link href="/support"><strong>{t.d_support_link}</strong></Link> {t.d_support_b}</p>
         </section>
       </div>
     </main>

@@ -1,5 +1,6 @@
 import SiteHeader from "@/components/SiteHeader";
 import SiteFooter from "@/components/SiteFooter";
+import PageFade from "./PageFade";
 import FloatingContacts from "@/components/FloatingContacts";
 import { getFloatingContacts } from "@/lib/contact";
 import { getSettings } from "@/lib/settings";
@@ -21,7 +22,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   return (
     <>
       <SiteHeader siteName={s.site_name} logoUrl={s.logo_url} covers={games.map((g) => g.cover)} googleEnabled={google.enabled} facebookEnabled={facebook.enabled} />
-      {children}
+      <PageFade>{children}</PageFade>
       <SiteFooter siteName={s.site_name} logoUrl={s.logo_url} supportEmail={s.support_email} about={s.footer_about?.trim() ? s.footer_about : s.site_tagline} contacts={contacts} />
       <FloatingContacts items={contacts} />
     </>

@@ -1,11 +1,12 @@
 
 generator client {
-  provider = "prisma-client-js"
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 enum Role {
@@ -33,6 +34,8 @@ enum DepositStatus {
 enum ProviderCode {
   FZR
   ERIS
+  ARCADEZY
+  RECHARGEGAME
   MANUAL
 }
 
@@ -41,6 +44,14 @@ model User {
   email        String        @unique
   name         String
   passwordHash String
+  // Tăng mỗi lần đổi/đặt lại mật khẩu: token phiên mang số này, lệch là
+  // phiên cũ bị vô hiệu ngay (audit P3-16).
+  sessionVersion Int @default(0)
+  // 2FA TOTP cho tài khoản quản trị: khoá bí mật mã hoá (AES-GCM), chỉ có
+  // hiệu lực khi totpEnabledAt khác null; mã khôi phục lưu dạng băm sha256.
+  totpSecretEnc String?
+  totpEnabledAt DateTime?
+  totpRecoveryJson String?
   role         Role          @default(CUSTOMER)
   balanceCents Int           @default(0)
   points       Int           @default(0)
@@ -48,21 +59,16 @@ model User {
   referredById Int?
   referredBy   User?         @relation("Referrals", fields: [referredById], references: [id])
   referrals    User[]        @relation("Referrals")
-  affiliateBalanceCents Int   @default(0)
-  affiliateEarnedCents  Int   @default(0)
-  refClicks             Int   @default(0)
+  achievements UserAchievement[]
+  giftRecipients GiftRecipient[]
+  scheduledGifts ScheduledGift[]
+  giftLinks    GiftLink[]
   active       Boolean       @default(true)
   createdAt    DateTime      @default(now())
   orders       Order[]
   deposits     DepositRequest[]
   walletTxns   WalletTxn[]
   pointTxns    PointTxn[]
-  affiliateTxns AffiliateTxn[]
-  creator       Creator?
-  partnerAccount      Partner?
-  partnerApplications PartnerApplication[]
-  partnersOwned       Partner[]         @relation("PartnerOwner")
-  campaignsOwned      PartnerCampaign[] @relation("CampaignOwner")
   notifications Notification[]
   reviews      Review[]
   wishlistItems WishlistItem[]
@@ -72,6 +78,7 @@ model User {
   tickets      Ticket[]
   reviewVotes  ReviewVote[]
   audits       AuditLog[]
+  userDiscounts UserDiscount[]
 }
 
 model Ticket {
@@ -133,12 +140,13 @@ model Game {
   description String   @default("")
   categoryId  Int?
   category    Category? @relation(fields: [categoryId], references: [id])
+  codeSeq     Int       @default(0)
   regions     String[]
   fieldsJson  Json      @default("[]")
   methodFieldsJson Json?
   uidGuideJson Json     @default("[]")
   compareApproved Boolean @default(true)
-  priority    String    @default("ERIS")
+  priority    String    @default("AUTO")
   active      Boolean   @default(true)
   isNew       Boolean   @default(false)
   soldCount   Int       @default(0)
@@ -150,6 +158,8 @@ model Game {
   notifySubs  GameNotifySub[]
   reviews     Review[]
   wishlistItems WishlistItem[]
+  userDiscounts UserDiscount[]
+  giftRecipientUids GiftRecipientUid[]
 }
 
 model Package {
@@ -159,18 +169,23 @@ model Package {
   name        String
   region      String       @default("Global")
   method      String       @default("UID")
+  platform    String       @default("")
   costCents   Int
   priceCents  Int
   listPriceCents Int?
   provider    ProviderCode @default(MANUAL)
   externalId  String?
   imageUrl    String?
+  animUrl     String?
+  fieldsJson  String       @default("")
   active      Boolean      @default(true)
   stockNote   String?
   createdAt   DateTime     @default(now())
   orderItems  OrderItem[]
   wishlistItems WishlistItem[]
   priceAlerts   PriceAlert[]
+  scheduledGifts ScheduledGift[]
+  giftLinks    GiftLink[]
   flashItems    FlashSaleItem[]
 
   @@index([gameId, active])
@@ -190,14 +205,16 @@ model Order {
   pointsUsed  Int         @default(0)
   vipDiscountCents Int    @default(0)
   vipTierName String?
+  // Giảm giá riêng theo khách do admin cấp (UserDiscount) — chốt tại lúc mua.
+  userDiscountCents Int   @default(0)
   providerRef String?
   note        String?
+  delayNotifiedAt DateTime?
   clientRef   String?
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   items       OrderItem[]
   review      Review?
-  creatorCommission CreatorCommission?
 
   @@unique([userId, clientRef])
   @@index([userId, createdAt])
@@ -232,6 +249,8 @@ model OrderItem {
   fieldsJson Json    @default("{}")
   status     OrderStatus @default(PENDING)
   providerRef String?
+  fulfillProvider String @default("")
+  deliveredJson Json @default("[]")
 }
 
 model DepositRequest {
@@ -267,12 +286,9 @@ model DiscountCode {
   expiresAt   DateTime?
   createdAt   DateTime @default(now())
 
-  creatorId      Int?
-  campaignId     Int?
   minOrderCents  Int?
   maxDiscountCents Int?
 
-  @@index([creatorId])
 }
 
 
@@ -422,19 +438,6 @@ model Post {
 }
 
 
-model AffiliateTxn {
-  id          Int      @id @default(autoincrement())
-  userId      Int
-  user        User     @relation(fields: [userId], references: [id])
-  kind        String
-  amountCents Int
-  ref         String?
-  note        String?
-  createdAt   DateTime @default(now())
-
-  @@unique([kind, ref])
-  @@index([userId, createdAt])
-}
 
 model PointTxn {
   id           Int      @id @default(autoincrement())
@@ -509,60 +512,12 @@ model ContactWidget {
 
 
 
-model SteamGiftGame {
-  id        Int      @id @default(autoincrement())
-  appid     Int      @unique
-  name      String
-  rank      Int      @default(0)
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
-
-  @@index([active, rank])
-  @@index([name])
-}
 
 
 
 
-model CreatorLevel {
-  id                  Int       @id @default(autoincrement())
-  name                String    @unique
-  rateBps             Int
-  minRevenue30dCents  Int       @default(0)
-  color               String    @default("#0B63E5")
-  sort                Int       @default(0)
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
-  creators            Creator[]
-}
 
-model CreatorApplication {
-  id              Int      @id @default(autoincrement())
-  userId          Int?
-  email           String
-  fullName        String
-  country         String   @default("")
-  language        String   @default("")
-  contactMethod   String   @default("")
-  contactInfo     String   @default("")
-  channelsJson    Json     @default("[]")
-  contentTypes    String   @default("")
-  games           String   @default("")
-  streamFreq      String   @default("")
-  videoFreq       String   @default("")
-  experience      String   @default("")
-  partnershipJson Json     @default("[]")
-  status          String   @default("PENDING")
-  reviewNote      String   @default("")
-  reviewedById    Int?
-  reviewedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
 
-  @@index([status, createdAt])
-  @@index([email])
-}
 
 
 
@@ -579,442 +534,203 @@ model EmailCode {
   @@index([email, purpose])
 }
 
-model Creator {
-  id               Int      @id @default(autoincrement())
-  userId           Int      @unique
-  user             User     @relation(fields: [userId], references: [id])
-  code             String   @unique
-  displayName      String
-  avatarUrl        String   @default("")
-  coverUrl         String   @default("")
-  headline         String   @default("")
-  bio              String   @default("")
-  country          String   @default("")
-  language         String   @default("")
-  tier             String   @default("CREATOR")
-  status           String   @default("ACTIVE")
-  levelId          Int?
-  level            CreatorLevel? @relation(fields: [levelId], references: [id])
-  customRateBps    Int?
-  contactMethod    String   @default("")
-  contactInfo      String   @default("")
-  agreementVersion String   @default("")
-  agreementAt      DateTime?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
-  channels         CreatorChannel[]
-  links            CreatorLink[]
-  clicks           CreatorClick[]
-  commissions      CreatorCommission[]
-  payouts          CreatorPayout[]
-  adjustments      CreatorAdjustment[]
-  campaignJoins    CreatorCampaignJoin[]
-  partner          Partner?
 
-  @@index([status])
-}
 
-model CreatorChannel {
-  id              Int     @id @default(autoincrement())
-  creatorId       Int
-  creator         Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  platform        String
-  channelName     String  @default("")
-  url             String  @default("")
-  followers       Int     @default(0)
-  avgViews        Int     @default(0)
-  category        String  @default("")
-  audienceCountry String  @default("")
-  createdAt       DateTime @default(now())
 
-  @@index([creatorId])
-}
 
-model CreatorLink {
-  id          Int     @id @default(autoincrement())
-  creatorId   Int
-  creator     Creator @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  code        String  @unique
-  name        String  @default("")
-  destination String  @default("/")
-  campaignId  Int?
-  active      Boolean @default(true)
-  createdAt   DateTime @default(now())
-  clicks      CreatorClick[]
 
-  @@index([creatorId])
-}
 
-model CreatorClick {
-  id        Int      @id @default(autoincrement())
-  linkId    Int
-  link      CreatorLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
-  creatorId Int
-  creator   Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  visitorId String   @default("")
-  ipHash    String   @default("")
-  userAgent String   @default("")
-  createdAt DateTime @default(now())
 
-  @@index([creatorId, createdAt])
-  @@index([linkId, createdAt])
-  @@index([visitorId, linkId, createdAt])
-}
 
-model CreatorAttribution {
-  id        Int      @id @default(autoincrement())
-  userId    Int      @unique
-  creatorId Int
-  linkId    Int?
-  source    String   @default("LINK")
-  expiresAt DateTime
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
 
-  @@index([creatorId])
-}
 
-model CreatorCommission {
-  id            Int      @id @default(autoincrement())
-  creatorId     Int
-  creator       Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  orderId       Int      @unique
-  order         Order    @relation(fields: [orderId], references: [id])
-  orderCode     String   @default("")
-  campaignId    Int?
-  eligibleCents Int
-  rateBps       Int
-  amountCents   Int
-  status        String   @default("PENDING")
-  availableAt   DateTime
-  note          String   @default("")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
 
-  @@index([creatorId, status])
-  @@index([creatorId, createdAt])
-}
 
-model CreatorAdjustment {
-  id          Int      @id @default(autoincrement())
-  creatorId   Int
-  creator     Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  amountCents Int
-  reason      String   @default("")
-  adminId     Int?
-  createdAt   DateTime @default(now())
 
-  @@index([creatorId, createdAt])
-}
 
-model CreatorPayout {
-  id          Int      @id @default(autoincrement())
-  creatorId   Int
-  creator     Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  amountCents Int
-  method      String
-  destination String
-  status      String   @default("PENDING")
-  txRef       String   @default("")
-  reviewNote  String   @default("")
-  reviewedById Int?
-  processedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
 
-  @@index([creatorId, status])
-  @@index([status, createdAt])
-}
 
-model CreatorCampaign {
+
+
+
+
+
+
+
+
+
+
+// Đối tác trình diễn (showcase): admin thêm tên/logo/mô tả/kênh MXH,
+// trang chủ chạy dải logo + bấm mở bảng thông tin. Không dính tới hoa hồng/kiếm tiền.
+model BrandPartner {
   id          Int      @id @default(autoincrement())
   name        String
-  slug        String   @unique
+  logoUrl     String   @default("")
   description String   @default("")
-  bannerUrl   String   @default("")
-  startAt     DateTime
-  endAt       DateTime
-  bonusBps    Int      @default(0)
-  budgetCents Int      @default(0)
-  status      String   @default("DRAFT")
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  joins       CreatorCampaignJoin[]
-
-  @@index([status, startAt])
-}
-
-model CreatorCampaignJoin {
-  id         Int      @id @default(autoincrement())
-  campaignId Int
-  campaign   CreatorCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  creatorId  Int
-  creator    Creator  @relation(fields: [creatorId], references: [id], onDelete: Cascade)
-  status     String   @default("PENDING")
-  createdAt  DateTime @default(now())
-
-  @@unique([campaignId, creatorId])
-  @@index([creatorId])
-}
-
-model CreatorMediaAsset {
-  id          Int      @id @default(autoincrement())
-  title       String
-  description String   @default("")
-  fileUrl     String
-  fileType    String   @default("IMAGE")
-  category    String   @default("")
+  socialsJson String   @default("[]")
+  sortOrder   Int      @default(0)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now())
-
-  @@index([active, category])
-}
-
-/* ================= PARTNERSHIP MANAGEMENT (PRD/FSD v2.0) =================
-   Partnership là hệ thống tổng thể; Affiliate (Creator*) chỉ là một module tùy chọn.
-   Mọi bảng ở đây tách biệt với ledger Affiliate — không ghi trùng chi phí. */
-
-model PartnershipType {
-  id          Int      @id @default(autoincrement())
-  code        String   @unique
-  name        String
-  tagline     String   @default("")
-  description String   @default("")
-  isActive    Boolean  @default(true)
-  sort        Int      @default(0)
-  createdAt   DateTime @default(now())
-}
-
-model Partner {
-  id            Int      @id @default(autoincrement())
-  userId        Int?     @unique
-  user          User?    @relation(fields: [userId], references: [id])
-  creatorId     Int?     @unique
-  creator       Creator? @relation(fields: [creatorId], references: [id])
-  applicantType String   @default("INDIVIDUAL")
-  displayName   String
-  legalName     String   @default("")
-  email         String
-  country       String   @default("")
-  status        String   @default("ACTIVE")
-  ownerId       Int?
-  owner         User?    @relation("PartnerOwner", fields: [ownerId], references: [id])
-  internalNote  String   @default("")
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-  profile       PartnerProfile?
-  applications  PartnerApplication[]
-  proposals     Proposal[]
-  campaignJoins CampaignPartner[]
-  agreements    Agreement[]
-  payments      PartnerPayment[]
-  messages      PartnerMessage[]
-
-  @@index([status])
-  @@index([email])
-}
-
-model PartnerProfile {
-  id              Int      @id @default(autoincrement())
-  partnerId       Int      @unique
-  partner         Partner  @relation(fields: [partnerId], references: [id])
-  bio             String   @default("")
-  website         String   @default("")
-  socialLinksJson Json     @default("[]")
-  audienceJson    Json     @default("{}")
-  mediaKitUrl     String   @default("")
-  paymentInfoJson Json     @default("{}")
-  updatedAt       DateTime @updatedAt
-}
-
-model PartnerApplication {
-  id              Int      @id @default(autoincrement())
-  applicantUserId Int?
-  applicantUser   User?    @relation(fields: [applicantUserId], references: [id])
-  partnerId       Int?
-  partner         Partner? @relation(fields: [partnerId], references: [id])
-  applicantType   String   @default("INDIVIDUAL")
-  fullName        String
-  email           String
-  country         String   @default("")
-  typesJson       Json     @default("[]")
-  socialLinksJson Json     @default("[]")
-  audienceText    String   @default("")
-  proposalText    String   @default("")
-  budgetText      String   @default("")
-  extraJson       Json     @default("{}")
-  contactMethod   String   @default("")
-  contactInfo     String   @default("")
-  consentAt       DateTime?
-  status          String   @default("SUBMITTED")
-  reviewNote      String   @default("")
-  partnerResponse String   @default("")
-  reviewedById    Int?
-  reviewedAt      DateTime?
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
-  attachments     PartnerApplicationAttachment[]
-  messages        PartnerMessage[]
-
-  @@index([status, createdAt])
-  @@index([email])
-}
-
-model PartnerApplicationAttachment {
-  id            Int                @id @default(autoincrement())
-  applicationId Int
-  application   PartnerApplication @relation(fields: [applicationId], references: [id])
-  fileUrl       String
-  fileName      String
-  mimeType      String             @default("")
-  createdAt     DateTime           @default(now())
-}
-
-model Proposal {
-  id            Int      @id @default(autoincrement())
-  partnerId     Int
-  partner       Partner  @relation(fields: [partnerId], references: [id])
-  applicationId Int?
-  title         String
-  scopeText     String   @default("")
-  priceCents    Int      @default(0)
-  currency      String   @default("USD")
-  status        String   @default("DRAFT")
-  expiresAt     DateTime?
-  createdById   Int?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  @@index([partnerId, status])
-}
-
-model PartnerCampaign {
-  id          Int      @id @default(autoincrement())
-  code        String   @unique
-  name        String
-  typeCode    String   @default("CUSTOM")
-  objective   String   @default("")
-  brief       String   @default("")
-  startAt     DateTime?
-  endAt       DateTime?
-  budgetCents Int      @default(0)
-  currency    String   @default("USD")
-  status      String   @default("DRAFT")
-  ownerId     Int?
-  owner       User?    @relation("CampaignOwner", fields: [ownerId], references: [id])
-  createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
-  joins       CampaignPartner[]
-  agreements  Agreement[]
-  payments    PartnerPayment[]
-
-  @@index([status])
 }
 
-model CampaignPartner {
-  id           Int             @id @default(autoincrement())
-  campaignId   Int
-  campaign     PartnerCampaign @relation(fields: [campaignId], references: [id])
-  partnerId    Int
-  partner      Partner         @relation(fields: [partnerId], references: [id])
-  agreementId  Int?
-  status       String          @default("INVITED")
-  createdAt    DateTime        @default(now())
-  deliverables Deliverable[]
+// Giảm giá riêng theo TỪNG khách do admin cấp: gameId null = áp dụng toàn
+// site, có gameId = chỉ game đó. Khi khách có nhiều dòng khớp, engine giá
+// lấy % cao nhất (không cộng dồn). Mỗi khách tối đa 1 dòng toàn-site và 1
+// dòng cho mỗi game — ràng buộc này giữ ở tầng action (Postgres coi các
+// NULL là khác nhau nên unique trên (userId, gameId) không đủ).
+model UserDiscount {
+  id        Int       @id @default(autoincrement())
+  userId    Int
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameId    Int?
+  game      Game?     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  percent   Int
+  note      String    @default("")
+  active    Boolean   @default(true)
+  expiresAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
 
-  @@unique([campaignId, partnerId])
+  @@index([userId, active])
 }
 
-model Deliverable {
-  id                Int             @id @default(autoincrement())
-  campaignPartnerId Int
-  campaignPartner   CampaignPartner @relation(fields: [campaignPartnerId], references: [id])
-  title             String
-  description       String          @default("")
-  dueAt             DateTime?
-  submittedUrl      String          @default("")
-  submittedNote     String          @default("")
-  kpiJson           Json            @default("{}")
-  status            String          @default("PENDING")
-  reviewerId        Int?
-  reviewNote        String          @default("")
-  submittedAt       DateTime?
-  reviewedAt        DateTime?
-  createdAt         DateTime        @default(now())
-  updatedAt         DateTime        @updatedAt
-  payments          PartnerPayment[]
-
-  @@index([status, dueAt])
+model Achievement {
+  id           Int               @id @default(autoincrement())
+  code         String            @unique
+  nameVi       String
+  nameEn       String            @default("")
+  descVi       String            @default("")
+  descEn       String            @default("")
+  iconUrl      String            @default("")
+  metric       String            @default("ORDERS")
+  threshold    Int
+  rewardPoints Int               @default(0)
+  sortOrder    Int               @default(0)
+  active       Boolean           @default(true)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  unlocks      UserAchievement[]
 }
 
-model Agreement {
-  id                Int              @id @default(autoincrement())
-  partnerId         Int
-  partner           Partner          @relation(fields: [partnerId], references: [id])
-  campaignId        Int?
-  campaign          PartnerCampaign? @relation(fields: [campaignId], references: [id])
-  title             String
-  scopeText         String           @default("")
-  feeCents          Int              @default(0)
-  currency          String           @default("USD")
-  contentRightsText String           @default("")
-  contractFileUrl   String           @default("")
-  contractFileName  String           @default("")
-  version           Int              @default(1)
-  status            String           @default("DRAFT")
-  sentAt            DateTime?
-  confirmedAt       DateTime?
-  effectiveAt       DateTime?
-  expiresAt         DateTime?
-  createdAt         DateTime         @default(now())
-  updatedAt         DateTime         @updatedAt
-  payments          PartnerPayment[]
+model UserAchievement {
+  id            Int         @id @default(autoincrement())
+  userId        Int
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  achievementId Int
+  achievement   Achievement @relation(fields: [achievementId], references: [id], onDelete: Cascade)
+  unlockedAt    DateTime    @default(now())
 
-  @@index([partnerId, status])
+  @@unique([userId, achievementId])
+  @@index([userId])
 }
 
-model PartnerPayment {
-  id            Int              @id @default(autoincrement())
-  partnerId     Int
-  partner       Partner          @relation(fields: [partnerId], references: [id])
-  campaignId    Int?
-  campaign      PartnerCampaign? @relation(fields: [campaignId], references: [id])
-  agreementId   Int?
-  agreement     Agreement?       @relation(fields: [agreementId], references: [id])
-  deliverableId Int?
-  deliverable   Deliverable?     @relation(fields: [deliverableId], references: [id])
-  amountCents   Int
-  feeCents      Int              @default(0)
-  currency      String           @default("USD")
-  type          String           @default("FIXED_FEE")
-  method        String           @default("")
-  status        String           @default("DRAFT")
-  dueAt         DateTime?
-  paidAt        DateTime?
-  txRef         String           @default("")
-  receiptUrl    String           @default("")
-  note          String           @default("")
-  createdById   Int?
-  approvedById  Int?
-  createdAt     DateTime         @default(now())
-  updatedAt     DateTime         @updatedAt
-
-  @@index([partnerId, status])
-  @@index([status])
+model GiftCodeGame {
+  id          Int        @id @default(autoincrement())
+  slug        String     @unique
+  name        String
+  platform    String     @default("")
+  publisher   String     @default("")
+  cover       String     @default("")
+  redeemGuide String     @default("")
+  sourceUrl   String     @default("")
+  active      Boolean    @default(true)
+  sourceUpdatedAt DateTime?
+  lastSyncAt  DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  codes       GiftCode[]
 }
 
-model PartnerMessage {
-  id            Int                 @id @default(autoincrement())
-  partnerId     Int?
-  partner       Partner?            @relation(fields: [partnerId], references: [id])
-  applicationId Int?
-  application   PartnerApplication? @relation(fields: [applicationId], references: [id])
-  campaignId    Int?
-  senderId      Int?
-  visibility    String              @default("INTERNAL")
-  message       String
-  createdAt     DateTime            @default(now())
+model GiftCode {
+  id          Int          @id @default(autoincrement())
+  gameId      Int
+  game        GiftCodeGame @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  code        String
+  status      String       @default("ACTIVE")
+  hidden      Boolean      @default(false)
+  firstSeenAt DateTime     @default(now())
+  lastSeenAt  DateTime     @default(now())
 
-  @@index([partnerId, createdAt])
-  @@index([applicationId, createdAt])
+  @@unique([gameId, code])
+  @@index([gameId, status])
+}
+
+model GiftRecipient {
+  id        Int                @id @default(autoincrement())
+  userId    Int
+  user      User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  note      String             @default("")
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  uids      GiftRecipientUid[]
+  gifts     ScheduledGift[]
+
+  @@index([userId])
+}
+
+model GiftRecipientUid {
+  id          Int           @id @default(autoincrement())
+  recipientId Int
+  recipient   GiftRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  gameId      Int
+  game        Game          @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  uid         String
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@unique([recipientId, gameId])
+}
+
+model ScheduledGift {
+  id            Int            @id @default(autoincrement())
+  userId        Int
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packageId     Int
+  package       Package        @relation(fields: [packageId], references: [id])
+  recipientId   Int?
+  recipient     GiftRecipient? @relation(fields: [recipientId], references: [id], onDelete: SetNull)
+  recipientName String
+  fieldsJson    String         @default("{}")
+  message       String         @default("")
+  sendAt        DateTime
+  status        String         @default("PENDING")
+  orderId       Int?
+  errorNote     String         @default("")
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([status, sendAt])
+  @@index([userId, createdAt])
+}
+
+model GiftLink {
+  id            Int       @id @default(autoincrement())
+  token         String    @unique
+  userId        Int
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  packageId     Int
+  package       Package   @relation(fields: [packageId], references: [id])
+  recipientName String    @default("")
+  recipientEmail String   @default("")
+  sendAt        DateTime?
+  sentAt        DateTime?
+  remindedAt    DateTime?
+  thanksMessage String    @default("")
+  message       String    @default("")
+  template      String    @default("generic")
+  priceCents    Int
+  status        String    @default("UNCLAIMED")
+  orderId       Int?
+  attempts      Int       @default(0)
+  clientRef     String?
+  expiresAt     DateTime
+  claimedAt     DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([userId, clientRef])
+  @@index([status, expiresAt])
+  @@index([userId, createdAt])
 }

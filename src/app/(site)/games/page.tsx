@@ -3,9 +3,9 @@ import { prisma } from "@/lib/db";
 import GameCard from "@/components/GameCard";
 import { getPrefs } from "@/lib/prefs";
 import { dict } from "@/lib/i18n";
+import { gDict, type GameDict } from "@/lib/i18n-parts/g";
 import { gameVisible, visiblePackages } from "@/lib/visibility";
 import { steamConfig, STEAM_SLUG } from "@/lib/steam";
-import { giftConfig, GIFT_SLUG } from "@/lib/steamgift";
 import { telegramConfig, TG_SLUG } from "@/lib/telegram";
 import SortSelect from "./SortSelect";
 import type { Metadata } from "next";
@@ -33,12 +33,12 @@ export async function generateMetadata(): Promise<Metadata> {
 const SORTS = ["popular", "price-asc", "price-desc", "name"] as const;
 type Sort = (typeof SORTS)[number];
 
-const PAGE_SIZE = 50;
+const PAGE_SIZE = 30;
 
 export default async function GamesPage({ searchParams }: { searchParams: Promise<{ q?: string; genre?: string; sort?: string; page?: string }> }) {
   const { q, genre, sort, page } = await searchParams;
   const prefs = await getPrefs();
-  const t = dict(prefs.lang);
+  const t: GameDict = { ...dict(prefs.lang), ...gDict(prefs.lang) };
   const sortKey: Sort = (SORTS as readonly string[]).includes(sort ?? "") ? (sort as Sort) : "popular";
   const allGames = await prisma.game.findMany({
     where: { active: true, ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
@@ -51,7 +51,7 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
   const genres = [...genreCounts.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
   const activeGenre = genre && genreCounts.has(genre) ? genre : "";
   const filtered = activeGenre ? visible.filter((g) => g.genre === activeGenre) : visible;
-  const minPrice = (g: (typeof filtered)[number]) => (g.slug === GIFT_SLUG ? null : visiblePackages(g, g.packages)[0]?.priceCents ?? null);
+  const minPrice = (g: (typeof filtered)[number]) => visiblePackages(g, g.packages)[0]?.priceCents ?? null;
   const games = [...filtered].sort((a, b) => {
     if (sortKey === "name") return a.name.localeCompare(b.name);
     if (sortKey === "price-asc" || sortKey === "price-desc") {
@@ -82,12 +82,10 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
   const pageGames = games.slice((pageNum - 1) * PAGE_SIZE, pageNum * PAGE_SIZE);
   const steamCfg = await steamConfig();
   const steamGame = steamCfg.enabled ? visible.find((g) => g.slug === STEAM_SLUG) : undefined;
-  const giftCfg = await giftConfig();
-  const giftGame = giftCfg.enabled ? visible.find((g) => g.slug === GIFT_SLUG) : undefined;
   const tgCfg = await telegramConfig();
   const tgGame = tgCfg.enabled ? visible.find((g) => g.slug === TG_SLUG) : undefined;
-  const pinnedGames = [steamGame, giftGame, tgGame].filter((g) => g !== undefined);
-  const displayGames = pinnedGames.length && pageNum === 1 && (!q || /steam|gift|telegram/i.test(q))
+  const pinnedGames = [steamGame, tgGame].filter((g) => g !== undefined);
+  const displayGames = pinnedGames.length && pageNum === 1 && (!q || /steam|telegram/i.test(q))
     ? [...pinnedGames, ...pageGames.filter((g) => !pinnedGames.some((pg) => pg.id === g.id))].slice(0, PAGE_SIZE)
     : pageGames;
   const pageHref = (n: number) => {
@@ -132,14 +130,14 @@ export default async function GamesPage({ searchParams }: { searchParams: Promis
             <GameCard key={g.slug} game={{ slug: g.slug, name: g.name, cover: g.cover, regions: g.regions, fromCents: visiblePackages(g, g.packages)[0]?.priceCents ?? null, ratingAvg: g.ratingAvg, ratingCount: g.ratingCount, soldCount: g.soldCount }} cur={prefs.cur} lang={prefs.lang} t={t} />
           ))}
         </div>
-        {!games.length && <p className="muted">Không tìm thấy game nào.</p>}
+        {!games.length && <p className="muted">{t.g_no_games}</p>}
         {pages > 1 && (
           <nav className="svc-pager" aria-label="Pagination">
-            {pageNum > 1 ? <Link className="pg-btn" href={pageHref(pageNum - 1)} aria-label="Trang trước">‹</Link> : <span className="pg-btn off">‹</span>}
+            {pageNum > 1 ? <Link className="pg-btn" href={pageHref(pageNum - 1)} aria-label={t.g_page_prev}>‹</Link> : <span className="pg-btn off">‹</span>}
             {Array.from({ length: pages }, (_, i) => i + 1).map((n) => (
               <Link key={n} className={n === pageNum ? "pg-btn on" : "pg-btn"} href={pageHref(n)} aria-current={n === pageNum ? "page" : undefined}>{n}</Link>
             ))}
-            {pageNum < pages ? <Link className="pg-btn" href={pageHref(pageNum + 1)} aria-label="Trang sau">›</Link> : <span className="pg-btn off">›</span>}
+            {pageNum < pages ? <Link className="pg-btn" href={pageHref(pageNum + 1)} aria-label={t.g_page_next}>›</Link> : <span className="pg-btn off">›</span>}
           </nav>
         )}
       </div>

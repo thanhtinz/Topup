@@ -1,0 +1,15 @@
+import { assertTestDb } from "./guard";
+import { checkCronSecret } from "@/lib/cron-auth";
+assertTestDb();
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+process.env.CRON_SECRET = "s3cr3t-value";
+const req = (h: Record<string, string>) => new Request("http://x/api/cron/recover", { headers: h });
+ok("đúng Bearer -> ok", checkCronSecret(req({ authorization: "Bearer s3cr3t-value" })) === "ok");
+ok("đúng x-cron-secret -> ok", checkCronSecret(req({ "x-cron-secret": "s3cr3t-value" })) === "ok");
+ok("sai secret -> bad", checkCronSecret(req({ authorization: "Bearer wrong-value!" })) === "bad");
+ok("thiếu secret -> bad", checkCronSecret(req({})) === "bad");
+delete process.env.CRON_SECRET;
+ok("chưa cấu hình -> unconfigured (fail-closed)", checkCronSecret(req({ authorization: "Bearer s3cr3t-value" })) === "unconfigured");
+console.log(`\nKẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

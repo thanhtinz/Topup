@@ -1,0 +1,13 @@
+import { assertTestDb } from "./guard";
+import { pkgsMatch } from "@/lib/pkg-images";
+assertTestDb();
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+ok("'50 Star' KHÔNG khớp '50 Starter Pack'", !pkgsMatch({ name: "50 Star" }, { name: "50 Starter Pack" }));
+ok("'86 Diamond' khớp '86 Diamonds' (số ít/nhiều)", pkgsMatch({ name: "86 Diamond" }, { name: "86 Diamonds" }));
+ok("tên giống hệt khớp", pkgsMatch({ name: "100 Kim Cương" }, { name: "100 Kim Cương" }));
+ok("'Mobile Legends 86' khớp 'ML 86' (viết tắt)", pkgsMatch({ name: "Mobile Legends 86" }, { name: "ML 86" }));
+ok("số khác nhau không khớp", !pkgsMatch({ name: "86 Diamond" }, { name: "172 Diamond" }));
+ok("'Welkin Moon' không khớp 'Welkin Moon Deluxe' khác số", !pkgsMatch({ name: "Welkin Moon 1" }, { name: "Welkin Moon Deluxe 2" }));
+console.log(`\nKẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

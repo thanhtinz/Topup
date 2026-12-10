@@ -9,6 +9,8 @@ import { applyBalance } from "@/lib/wallet";
 import { refundOrder } from "@/lib/orders";
 import { getProviderBalance } from "@/lib/providers";
 import { parseMoneyToCents } from "@/lib/money";
+import { RECOVERY_FLASH_COOKIE } from "@/lib/session";
+import { sanitizeSocials, isSafeSocialUrl } from "@/lib/brand-partners";
 
 function back(path: string, msg: string): never {
   redirect(`${path}${path.includes("?") ? "&" : "?"}msg=${encodeURIComponent(msg)}`);
@@ -113,7 +115,7 @@ export async function setGamePriorityAction(formData: FormData) {
   const gameId = Number(formData.get("gameId"));
   const priority = String(formData.get("priority") ?? "");
   const dest = destOf(formData, `/admin/games/${gameId}`);
-  if (!["ERIS", "FZR", "ERIS_ONLY", "FZR_ONLY"].includes(priority)) backErr(dest, "Chế độ nguồn không hợp lệ");
+  if (!["AUTO", "ERIS", "FZR", "ARCADEZY", "RECHARGEGAME", "ERIS_ONLY", "FZR_ONLY", "ARCADEZY_ONLY", "RECHARGEGAME_ONLY"].includes(priority)) backErr(dest, "Chế độ nguồn không hợp lệ");
   await prisma.game.update({ where: { id: gameId }, data: { priority } });
   await audit(admin.id, "game.priority", `${gameId} -> ${priority}`);
   back(dest, "Đã đổi chế độ nguồn");
@@ -149,14 +151,6 @@ export async function setOrderStatusAction(formData: FormData) {
   if (!allowed.includes(status)) backErr("/admin/orders", "Trạng thái không hợp lệ");
   await prisma.order.update({ where: { id }, data: { status: status as never } });
   await prisma.orderItem.updateMany({ where: { orderId: id }, data: { status: status as never } });
-  if (status === "DELIVERED") {
-    const { awardCreatorCommissionForOrder } = await import("@/lib/creator");
-    await awardCreatorCommissionForOrder(id);
-  }
-  if (status === "FAILED" || status === "CANCELLED") {
-    const { reverseCreatorCommissionForOrder } = await import("@/lib/creator");
-    await reverseCreatorCommissionForOrder(id, admin.id);
-  }
   if (status === "DELIVERED" || status === "FAILED" || status === "CANCELLED") {
     const ord = await prisma.order.findUnique({ where: { id }, select: { userId: true, code: true } });
     if (ord) {
@@ -195,19 +189,22 @@ export async function decideDepositAction(formData: FormData) {
   const dep = await prisma.depositRequest.findUnique({ where: { id } });
   if (!dep || dep.status !== "PENDING") backErr("/admin/deposits", "Lệnh nạp không còn chờ duyệt");
   if (kind === "reject") {
-    await prisma.depositRequest.update({ where: { id }, data: { status: "REJECTED", decidedAt: new Date() } });
+    // Claim nguyên tử theo trạng thái: hai thao tác duyệt/từ chối đồng thời
+    // chỉ một cái thắng (trước đây kiểm tra ở ngoài rồi update vô điều kiện
+    // -> duyệt hai lần cộng tiền hai lần — audit P2-2).
+    const claim = await prisma.depositRequest.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "REJECTED", decidedAt: new Date() },
+    });
+    if (claim.count === 0) backErr("/admin/deposits", "Lệnh nạp không còn chờ duyệt");
     const { notifyUser } = await import("@/lib/notify");
     await notifyUser(dep.userId, "DEPOSIT", "Lệnh nạp bị từ chối", `Lệnh nạp ${dep.code} đã bị từ chối. Liên hệ hỗ trợ nếu cần kiểm tra lại.`, "/account/deposit");
     await audit(admin.id, "deposit.reject", dep.code);
     back("/admin/deposits", "Đã từ chối lệnh " + dep.code);
   }
-  await prisma.$transaction(async (tx) => {
-    await applyBalance(tx, dep.userId, dep.amountCents, "deposit", dep.code, "Duyệt nạp " + dep.code);
-    await tx.depositRequest.update({ where: { id }, data: { status: "APPROVED", decidedAt: new Date() } });
-    const { notifyUser } = await import("@/lib/notify");
-    const { fmtUSD } = await import("@/lib/money");
-    await notifyUser(dep.userId, "DEPOSIT", "Nạp tiền thành công", `+${fmtUSD(dep.amountCents)} đã cộng vào ví của bạn (lệnh ${dep.code}).`, "/account/deposit", tx);
-  });
+  const { claimAndCredit, creditNoteFor } = await import("@/lib/gateways");
+  const credited = await prisma.$transaction(async (tx) => claimAndCredit(tx, dep.id, dep.amountCents, await creditNoteFor("MANUAL", dep.code)));
+  if (!credited) backErr("/admin/deposits", "Lệnh nạp không còn chờ duyệt");
   await audit(admin.id, "deposit.approve", dep.code);
   back("/admin/deposits", "Đã cộng tiền lệnh " + dep.code);
 }
@@ -244,7 +241,7 @@ export async function toggleUserAction(formData: FormData) {
 export async function saveProviderAction(formData: FormData) {
   const admin = await requireOwner();
   const code = String(formData.get("code") ?? "");
-  if (code !== "FZR" && code !== "ERIS") backErr("/admin/providers", "Nhà cung cấp không hợp lệ");
+  if (code !== "FZR" && code !== "ERIS" && code !== "ARCADEZY" && code !== "RECHARGEGAME") backErr("/admin/providers", "Nhà cung cấp không hợp lệ");
   const apiKey = String(formData.get("apiKey") ?? "").trim();
   const data: Record<string, unknown> = {
     baseUrl: String(formData.get("baseUrl") ?? "").trim(),
@@ -258,10 +255,72 @@ export async function saveProviderAction(formData: FormData) {
 }
 
 
+export async function startTotpAction() {
+  const admin = await requireAdmin();
+  const { generateTotpSecret } = await import("@/lib/totp");
+  const secret = generateTotpSecret();
+  await prisma.user.update({ where: { id: admin.id }, data: { totpSecretEnc: encryptSecret(secret), totpEnabledAt: null, totpRecoveryJson: null } });
+  await audit(admin.id, "admin.2fa_start", "Tạo khoá TOTP chờ xác nhận");
+  back("/admin/security", "Đã tạo khoá — quét QR rồi nhập mã để kích hoạt");
+}
+
+export async function confirmTotpAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const me = await prisma.user.findUnique({ where: { id: admin.id }, select: { totpSecretEnc: true, totpEnabledAt: true } });
+  if (!me?.totpSecretEnc || me.totpEnabledAt) backErr("/admin/security", "Chưa có khoá chờ xác nhận");
+  const { decryptSecret } = await import("@/lib/crypto");
+  const { verifyTotp, generateRecoveryCodes, recoveryHashes } = await import("@/lib/totp");
+  const code = String(formData.get("code") ?? "").trim();
+  if (!verifyTotp(decryptSecret(me!.totpSecretEnc!), code)) backErr("/admin/security", "Mã chưa đúng — nhập lại mã trong ứng dụng xác thực");
+  const codes = generateRecoveryCodes();
+  await prisma.user.update({ where: { id: admin.id }, data: { totpEnabledAt: new Date(), totpRecoveryJson: JSON.stringify(recoveryHashes(codes)) } });
+  const { cookies } = await import("next/headers");
+  const { signSession } = await import("@/lib/crypto");
+  const store = await cookies();
+  store.set(RECOVERY_FLASH_COOKIE, signSession(JSON.stringify({ userId: admin.id, codes, exp: Date.now() + 10 * 60 * 1000 })), {
+    httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/admin", maxAge: 10 * 60,
+  });
+  await audit(admin.id, "admin.2fa_enabled", "Đã bật 2FA TOTP");
+  back("/admin/security", "Đã bật 2FA — lưu ngay mã khôi phục bên dưới, chúng chỉ hiện một lần");
+}
+
+export async function disableTotpAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const me = await prisma.user.findUnique({ where: { id: admin.id }, select: { totpSecretEnc: true, totpEnabledAt: true, totpRecoveryJson: true } });
+  if (!me?.totpEnabledAt || !me.totpSecretEnc) backErr("/admin/security", "2FA chưa bật");
+  const { decryptSecret } = await import("@/lib/crypto");
+  const { verifyTotp, consumeRecoveryCode } = await import("@/lib/totp");
+  const code = String(formData.get("code") ?? "").trim();
+  const ok = verifyTotp(decryptSecret(me!.totpSecretEnc!), code) || consumeRecoveryCode(me!.totpRecoveryJson, code) !== null;
+  if (!ok) backErr("/admin/security", "Mã chưa đúng — không thể tắt 2FA");
+  await prisma.user.update({ where: { id: admin.id }, data: { totpSecretEnc: null, totpEnabledAt: null, totpRecoveryJson: null } });
+  await audit(admin.id, "admin.2fa_disabled", "Đã tắt 2FA TOTP");
+  back("/admin/security", "Đã tắt 2FA");
+}
+
+export async function clearRecoveryFlashAction() {
+  await requireAdmin();
+  const { cookies } = await import("next/headers");
+  const store = await cookies();
+  store.delete(RECOVERY_FLASH_COOKIE);
+  back("/admin/security", "Đã ẩn mã khôi phục");
+}
+
+export async function saveArcadezyWebhookAction(formData: FormData) {
+  const admin = await requireOwner();
+  const sec = String(formData.get("webhookSecret") ?? "").trim();
+  if (sec) {
+    const { sealSecret } = await import("@/lib/gateways");
+    await setSetting("arcadezy_webhook_secret", sealSecret(sec));
+    await audit(admin.id, "provider.arcadezy_webhook", "Đã cập nhật khoá ký webhook Arcadezy");
+  }
+  back("/admin/providers/ARCADEZY", sec ? "Đã lưu khoá ký webhook Arcadezy" : "Giữ nguyên khoá ký webhook Arcadezy");
+}
+
 export async function checkBalanceAction(formData: FormData) {
   await requireAdmin();
   const code = String(formData.get("code") ?? "");
-  if (code !== "FZR" && code !== "ERIS") backErr("/admin/providers", "Nhà cung cấp không hợp lệ");
+  if (code !== "FZR" && code !== "ERIS" && code !== "ARCADEZY" && code !== "RECHARGEGAME") backErr("/admin/providers", "Nhà cung cấp không hợp lệ");
   const bal = await getProviderBalance(code);
   back(`/admin/providers/${code}`, `Số dư ${code}: ${bal}`);
 }
@@ -300,18 +359,6 @@ export async function saveSteamConfigAction(formData: FormData) {
   back("/admin/steam", "Đã lưu cấu hình Steam Top-Up");
 }
 
-export async function saveSteamGiftConfigAction(formData: FormData) {
-  const admin = await requireOwner();
-  const v = parseFloat(String(formData.get("steamgift_markup_percent") ?? ""));
-  const markup = Number.isFinite(v) ? Math.min(100, Math.max(-50, v)) : 2;
-  await setSetting("steamgift_markup_percent", String(markup));
-  const { ensureGiftCatalog } = await import("@/lib/steamgift");
-  await ensureGiftCatalog();
-  await audit(admin.id, "steamgift.config.save", `markup=${markup}`);
-  back("/admin/steam-gift", "Đã lưu cấu hình Steam Gift");
-}
-
-
 export async function saveTelegramConfigAction(formData: FormData) {
   const admin = await requireOwner();
   const pct = (name: string, dflt: number) => {
@@ -336,8 +383,10 @@ export async function saveGatewayAction(formData: FormData) {
   const { sealSecret } = await import("@/lib/gateways");
   const gw = String(formData.get("gateway") ?? "");
   if (gw === "sepay") {
+    const tpl = String(formData.get("sepay_content_template") ?? "").trim();
+    if (tpl && !tpl.includes("{code}")) backErr("/admin/payments/sepay", "Mẫu nội dung chuyển khoản phải chứa {code} — thiếu mã lệnh thì hệ thống không khớp được tiền");
     await setSetting("pay_sepay_enabled", formData.get("pay_sepay_enabled") === "1" ? "1" : "0");
-    for (const k of ["sepay_bank_name", "sepay_bank_bin", "sepay_account_number", "sepay_account_name"]) {
+    for (const k of ["sepay_bank_name", "sepay_bank_bin", "sepay_account_number", "sepay_account_name", "sepay_content_template"]) {
       await setSetting(k, String(formData.get(k) ?? "").trim());
     }
     const sec = String(formData.get("sepay_secret") ?? "").trim();
@@ -351,20 +400,33 @@ export async function saveGatewayAction(formData: FormData) {
       const v = String(formData.get(k) ?? "").trim();
       if (v) await setSetting(k, sealSecret(v));
     }
+  } else if (gw === "paymegate") {
+    await setSetting("pay_paymegate_enabled", formData.get("pay_paymegate_enabled") === "1" ? "1" : "0");
+    for (const k of ["paymegate_api_key", "paymegate_webhook_secret"]) {
+      const v = String(formData.get(k) ?? "").trim();
+      if (v) await setSetting(k, sealSecret(v));
+    }
   } else {
     backErr("/admin/payments", "Cổng không hợp lệ");
   }
   await audit(admin.id, "payments.save", gw);
-  back(`/admin/payments/${gw}`, `Đã lưu cấu hình ${gw === "sepay" ? "SePay" : "BNT Pay"}`);
+  back(`/admin/payments/${gw}`, `Đã lưu cấu hình ${gw === "sepay" ? "SePay" : gw === "paymegate" ? "PayMeGate" : "BNT Pay"}`);
 }
 
 export async function testGatewayAction(formData: FormData) {
   await requireOwner();
   const { getSettings } = await import("@/lib/settings");
-  const { openSecret, bntpayPing, BNTPAY_NETWORKS, BNTPAY_DEFAULT_API_URL } = await import("@/lib/gateways");
+  const { openSecret, bntpayPing, paymegatePing, BNTPAY_NETWORKS, BNTPAY_DEFAULT_API_URL } = await import("@/lib/gateways");
   const s = await getSettings();
   const gw = String(formData.get("gateway") ?? "");
   const dest = `/admin/payments/${gw}`;
+  if (gw === "paymegate") {
+    const apiKey = String(formData.get("paymegate_api_key") ?? "").trim() || openSecret(s.paymegate_api_key);
+    const webhookSecret = String(formData.get("paymegate_webhook_secret") ?? "").trim() || openSecret(s.paymegate_webhook_secret);
+    const r = await paymegatePing({ enabled: true, configured: !!apiKey && !!webhookSecret, apiKey, webhookSecret });
+    if (r.ok) back(dest, "PayMeGate: " + r.detail);
+    backErr(dest, "PayMeGate: " + r.detail);
+  }
   if (gw === "bntpay") {
     const apiKey = String(formData.get("bntpay_api_key") ?? "").trim() || openSecret(s.bntpay_api_key);
     const webhookSecret = String(formData.get("bntpay_webhook_secret") ?? "").trim() || openSecret(s.bntpay_webhook_secret);
@@ -407,6 +469,24 @@ export async function testGatewayAction(formData: FormData) {
     backErr(dest, `SePay: webhook trả ${status} — khoá chưa khớp hoặc endpoint lỗi`);
   }
   backErr("/admin/payments", "Cổng không hợp lệ");
+}
+
+export async function registerPaymegateWebhookAction() {
+  const admin = await requireOwner();
+  const { getSettings, setSetting } = await import("@/lib/settings");
+  const { getPaymegateConfig, paymegateRegisterWebhook, sealSecret } = await import("@/lib/gateways");
+  const s = await getSettings();
+  const base = (s.site_url || "").replace(/\/+$/, "");
+  if (!base) backErr("/admin/payments/paymegate", "Chưa cấu hình Địa chỉ web (site_url) — cần URL công khai để đăng ký webhook");
+  const cfg = await getPaymegateConfig();
+  if (!cfg.apiKey) backErr("/admin/payments/paymegate", "Chưa điền API Key PayMeGate");
+  const r = await paymegateRegisterWebhook(cfg, `${base}/api/webhooks/paymegate`);
+  if (!r.ok) backErr("/admin/payments/paymegate", "PayMeGate: " + r.detail);
+  if (r.signingSecret) await setSetting("paymegate_webhook_secret", sealSecret(r.signingSecret));
+  await audit(admin.id, "payments.webhook_register", "paymegate");
+  back("/admin/payments/paymegate", r.signingSecret
+    ? "Đã đăng ký webhook PayMeGate và lưu khoá ký mới (chỉ cấp một lần)"
+    : "Đã đăng ký webhook PayMeGate — khoá ký giữ nguyên như đã lưu");
 }
 
 export async function createDiscountAction(formData: FormData) {
@@ -647,15 +727,15 @@ export async function uploadTierIconAction(formData: FormData) {
   const file = formData.get("icon");
   if (!(file instanceof File) || file.size === 0) backErr("/admin/vip", "Chưa chọn file icon");
   if (file.size > 2 * 1024 * 1024) backErr("/admin/vip", "Icon tối đa 2MB");
-  const okTypes: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif" };
-  const ext = okTypes[file.type];
-  if (!ext) backErr("/admin/vip", "Chỉ nhận file PNG, JPG, WEBP, SVG hoặc GIF");
+  const { readCheckedUpload } = await import("@/lib/upload-check");
+  const checked = await readCheckedUpload(file, ["png", "jpg", "webp", "svg", "gif"]);
+  if (!checked) backErr("/admin/vip", "Chỉ nhận file PNG, JPG, WEBP, SVG hoặc GIF đúng định dạng");
   const { mkdir, writeFile } = await import("node:fs/promises");
   const pathMod = await import("node:path");
   const dir = pathMod.join(process.cwd(), "public", "uploads");
   await mkdir(dir, { recursive: true });
-  const name = `vip-tier-${tier.id}-${Date.now()}.${ext}`;
-  await writeFile(pathMod.join(dir, name), Buffer.from(await file.arrayBuffer()));
+  const name = `vip-tier-${tier.id}-${Date.now()}.${checked!.ext}`;
+  await writeFile(pathMod.join(dir, name), checked!.buf);
   await prisma.vipTier.update({ where: { id: tier.id }, data: { iconUrl: `/uploads/${name}` } });
   await audit(admin.id, "vip.tier.icon", tier.name);
   back("/admin/vip", `Đã tải icon cho cấp ${tier.name}`);
@@ -682,15 +762,15 @@ export async function uploadGameBannerAction(formData: FormData) {
   const file = formData.get("banner");
   if (!(file instanceof File) || file.size === 0) backErr(dest, "Chưa chọn file ảnh banner");
   if (file.size > 4 * 1024 * 1024) backErr(dest, "Ảnh banner tối đa 4MB");
-  const okTypes: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" };
-  const ext = okTypes[file.type];
-  if (!ext) backErr(dest, "Chỉ nhận file PNG, JPG hoặc WEBP");
+  const { readCheckedUpload } = await import("@/lib/upload-check");
+  const checked = await readCheckedUpload(file, ["png", "jpg", "webp"]);
+  if (!checked) backErr(dest, "Chỉ nhận file PNG, JPG hoặc WEBP đúng định dạng");
   const { mkdir, writeFile } = await import("node:fs/promises");
   const pathMod = await import("node:path");
   const dir = pathMod.join(process.cwd(), "public", "uploads", "banners");
   await mkdir(dir, { recursive: true });
-  const name = `game-${game.id}-${Date.now()}.${ext}`;
-  await writeFile(pathMod.join(dir, name), Buffer.from(await file.arrayBuffer()));
+  const name = `game-${game.id}-${Date.now()}.${checked!.ext}`;
+  await writeFile(pathMod.join(dir, name), checked!.buf);
   await prisma.game.update({ where: { id: game.id }, data: { bannerUrl: `/uploads/banners/${name}` } });
   await audit(admin.id, "game.banner.upload", game.slug);
   back(dest, "Đã tải ảnh banner lên");
@@ -725,6 +805,9 @@ export async function saveSmtpAction(formData: FormData) {
   await setSetting("smtp_user", String(formData.get("smtp_user") ?? "").trim());
   await setSetting("smtp_from", String(formData.get("smtp_from") ?? "").trim());
   await setSetting("smtp_secure", formData.get("smtp_secure") === "1" ? "1" : "0");
+  await setSetting("mail_ev_order", formData.get("mail_ev_order") === "1" ? "1" : "0");
+  await setSetting("mail_ev_deposit", formData.get("mail_ev_deposit") === "1" ? "1" : "0");
+  await setSetting("mail_ev_support", formData.get("mail_ev_support") === "1" ? "1" : "0");
   const pass = String(formData.get("smtp_pass") ?? "").trim();
   if (pass) await setSetting("smtp_pass", sealSecret(pass));
   await audit(admin.id, "smtp.save", "");
@@ -756,15 +839,15 @@ export async function saveGoogleLoginAction(formData: FormData) {
 async function saveUploadedImage(file: File, prefix: string): Promise<string | null> {
   if (!(file instanceof File) || file.size === 0) return null;
   if (file.size > 2 * 1024 * 1024) return null;
-  const okTypes: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/svg+xml": "svg", "image/gif": "gif", "image/x-icon": "ico", "image/vnd.microsoft.icon": "ico" };
-  const ext = okTypes[file.type];
-  if (!ext) return null;
+  const { readCheckedUpload } = await import("@/lib/upload-check");
+  const checked = await readCheckedUpload(file, ["png", "jpg", "webp", "svg", "gif", "ico"]);
+  if (!checked) return null;
   const { mkdir, writeFile } = await import("node:fs/promises");
   const pathMod = await import("node:path");
   const dir = pathMod.join(process.cwd(), "public", "uploads");
   await mkdir(dir, { recursive: true });
-  const name = `${prefix}-${Date.now()}.${ext}`;
-  await writeFile(pathMod.join(dir, name), Buffer.from(await file.arrayBuffer()));
+  const name = `${prefix}-${Date.now()}.${checked.ext}`;
+  await writeFile(pathMod.join(dir, name), checked.buf);
   return `/uploads/${name}`;
 }
 
@@ -861,4 +944,218 @@ export async function adminTicketStatusAction(formData: FormData) {
   await prisma.ticket.update({ where: { id }, data: { status: "OPEN" } });
   await audit(admin.id, "ticket.reopen", t.code);
   back(`/admin/tickets/${id}`, "Đã mở lại ticket");
+}
+
+// ===== Đối tác trình diễn (BrandPartner) — chỉ hiển thị, không hoa hồng =====
+
+export async function saveBrandPartnerAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? ""), 10) || 0;
+  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
+  if (!name) backErr("/admin/partners", "Đối tác cần có tên");
+  const description = String(formData.get("description") ?? "").trim().slice(0, 1000);
+  const sortOrder = parseInt(String(formData.get("sortOrder") ?? "0"), 10) || 0;
+  const active = String(formData.get("active") ?? "") === "1";
+  const socials = sanitizeSocials(
+    formData.getAll("socialType").map((v) => String(v)),
+    formData.getAll("socialUrl").map((v) => String(v)),
+  );
+  const uploaded = await saveUploadedImage(formData.get("logoFile") as File, "partner");
+  const logoUrlInput = String(formData.get("logoUrl") ?? "").trim();
+  let logoUrl = uploaded ?? "";
+  if (!logoUrl && logoUrlInput && (logoUrlInput.startsWith("/uploads/") || isSafeSocialUrl(logoUrlInput))) {
+    logoUrl = logoUrlInput.slice(0, 500);
+  }
+  if (id > 0) {
+    const existing = await prisma.brandPartner.findUnique({ where: { id }, select: { logoUrl: true } });
+    if (!existing) backErr("/admin/partners", "Không tìm thấy đối tác");
+    if (!logoUrl) logoUrl = existing.logoUrl;
+    await prisma.brandPartner.update({
+      where: { id },
+      data: { name, description, sortOrder, active, logoUrl, socialsJson: JSON.stringify(socials) },
+    });
+    await audit(admin.id, "partner.update", `${id} ${name}`);
+    back("/admin/partners", "Đã lưu đối tác");
+  }
+  await prisma.brandPartner.create({
+    data: { name, description, sortOrder, active, logoUrl, socialsJson: JSON.stringify(socials) },
+  });
+  await audit(admin.id, "partner.create", name);
+  back("/admin/partners", "Đã thêm đối tác");
+}
+
+export async function toggleBrandPartnerAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? ""), 10) || 0;
+  const row = await prisma.brandPartner.findUnique({ where: { id }, select: { active: true, name: true } });
+  if (!row) backErr("/admin/partners", "Không tìm thấy đối tác");
+  await prisma.brandPartner.update({ where: { id }, data: { active: !row.active } });
+  await audit(admin.id, "partner.toggle", `${id} ${row.name} -> ${!row.active ? "bật" : "tắt"}`);
+  back("/admin/partners", row.active ? "Đã ẩn đối tác khỏi trang chủ" : "Đã hiện đối tác trên trang chủ");
+}
+
+export async function deleteBrandPartnerAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? ""), 10) || 0;
+  const row = await prisma.brandPartner.findUnique({ where: { id }, select: { name: true } });
+  if (!row) backErr("/admin/partners", "Không tìm thấy đối tác");
+  await prisma.brandPartner.delete({ where: { id } });
+  await audit(admin.id, "partner.delete", `${id} ${row.name}`);
+  back("/admin/partners", "Đã xoá đối tác");
+}
+
+// ============ Giảm giá theo từng khách (UserDiscount) ============
+
+export async function saveUserDiscountAction(formData: FormData) {
+  const admin = await requireOwner();
+  const userRef = String(formData.get("userRef") ?? "").trim();
+  const scopeRaw = String(formData.get("scope") ?? "all");
+  const gameId = scopeRaw === "all" ? null : parseInt(scopeRaw, 10);
+  const percent = Math.floor(Number(formData.get("percent")));
+  const note = String(formData.get("note") ?? "").trim().slice(0, 200);
+  const expRaw = String(formData.get("expiresAt") ?? "").trim();
+  const expiresAt = expRaw ? new Date(`${expRaw}T23:59:59`) : null;
+  if (!userRef) backErr("/admin/user-discounts", "Chưa nhập email hoặc ID khách.");
+  if (!Number.isFinite(percent) || percent < 1 || percent > 90) backErr("/admin/user-discounts", "Phần trăm giảm phải từ 1 đến 90.");
+  if (gameId !== null && (!Number.isInteger(gameId) || gameId <= 0)) backErr("/admin/user-discounts", "Game không hợp lệ.");
+  if (expiresAt && Number.isNaN(expiresAt.getTime())) backErr("/admin/user-discounts", "Ngày hết hạn không hợp lệ.");
+  const user = /^\d+$/.test(userRef)
+    ? await prisma.user.findUnique({ where: { id: parseInt(userRef, 10) }, select: { id: true, email: true } })
+    : await prisma.user.findUnique({ where: { email: userRef.toLowerCase() }, select: { id: true, email: true } });
+  if (!user) backErr("/admin/user-discounts", "Không tìm thấy khách với email/ID này.");
+  if (gameId !== null) {
+    const g = await prisma.game.findUnique({ where: { id: gameId }, select: { id: true } });
+    if (!g) backErr("/admin/user-discounts", "Không tìm thấy game đã chọn.");
+  }
+  // Mỗi khách chỉ có 1 dòng toàn-site và 1 dòng cho mỗi game: cấp lại là
+  // ghi đè dòng cũ (Postgres coi NULL là khác nhau nên unique không giữ
+  // được ràng buộc này — giữ ở đây, trong transaction).
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.userDiscount.findFirst({ where: { userId: user.id, gameId } });
+    if (existing) {
+      await tx.userDiscount.update({ where: { id: existing.id }, data: { percent, note, expiresAt, active: true } });
+    } else {
+      await tx.userDiscount.create({ data: { userId: user.id, gameId, percent, note, expiresAt } });
+    }
+  });
+  await audit(admin.id, "userdiscount.save", `user=${user.email} scope=${gameId ?? "ALL"} percent=${percent}`);
+  back("/admin/user-discounts", `Đã cấp giảm ${percent}% cho ${user.email}${gameId ? " (chỉ game đã chọn)" : " (toàn site)"}.`);
+}
+
+export async function toggleUserDiscountAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? "0"), 10);
+  const row = await prisma.userDiscount.findUnique({ where: { id } });
+  if (!row) backErr("/admin/user-discounts", "Không tìm thấy dòng giảm giá.");
+  await prisma.userDiscount.update({ where: { id }, data: { active: !row.active } });
+  await audit(admin.id, "userdiscount.toggle", `id=${id} active=${!row.active}`);
+  back("/admin/user-discounts", row.active ? "Đã tắt giảm giá." : "Đã bật lại giảm giá.");
+}
+
+export async function deleteUserDiscountAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? "0"), 10);
+  const row = await prisma.userDiscount.findUnique({ where: { id }, include: { user: { select: { email: true } } } });
+  if (!row) backErr("/admin/user-discounts", "Không tìm thấy dòng giảm giá.");
+  await prisma.userDiscount.delete({ where: { id } });
+  await audit(admin.id, "userdiscount.delete", `id=${id} user=${row.user.email} scope=${row.gameId ?? "ALL"} percent=${row.percent}`);
+  back("/admin/user-discounts", "Đã xoá giảm giá.");
+}
+
+export async function toggleGiftCodeGameAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = parseInt(String(formData.get("id") ?? "0"), 10);
+  const g = await prisma.giftCodeGame.findUnique({ where: { id }, select: { slug: true, active: true } });
+  if (!g) backErr("/admin/giftcodes", "Không tìm thấy game giftcode.");
+  await prisma.giftCodeGame.update({ where: { id }, data: { active: !g.active } });
+  await audit(admin.id, "giftcode.game.toggle", `${g.slug} -> ${!g.active ? "on" : "off"}`);
+  back("/admin/giftcodes", `Đã ${!g.active ? "bật" : "tắt"} giftcode của ${g.slug}.`);
+}
+
+export async function toggleGiftCodeHiddenAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = parseInt(String(formData.get("id") ?? "0"), 10);
+  const c = await prisma.giftCode.findUnique({ where: { id }, select: { code: true, hidden: true, gameId: true } });
+  if (!c) backErr("/admin/giftcodes", "Không tìm thấy mã.");
+  await prisma.giftCode.update({ where: { id }, data: { hidden: !c.hidden } });
+  await audit(admin.id, "giftcode.code.hidden", `${c.code} -> ${!c.hidden ? "hidden" : "visible"}`);
+  back(`/admin/giftcodes/${c.gameId}`, `Đã ${!c.hidden ? "ẩn" : "hiện"} mã ${c.code}.`);
+}
+
+export async function deleteGiftCodeAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = parseInt(String(formData.get("id") ?? "0"), 10);
+  const c = await prisma.giftCode.findUnique({ where: { id }, select: { code: true, gameId: true } });
+  if (!c) backErr("/admin/giftcodes", "Không tìm thấy mã.");
+  await prisma.giftCode.delete({ where: { id } });
+  await audit(admin.id, "giftcode.code.delete", c.code);
+  back(`/admin/giftcodes/${c.gameId}`, `Đã xoá mã ${c.code}.`);
+}
+
+export async function saveAchievementAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = Number(formData.get("id") || 0);
+  const nameVi = String(formData.get("nameVi") || "").trim().slice(0, 80);
+  if (!nameVi) backErr("/admin/achievements", "Thiếu tên huy hiệu (VI).");
+  const metric = String(formData.get("metric") || "ORDERS");
+  if (!["ORDERS", "SPENT", "GAMES"].includes(metric)) backErr("/admin/achievements", "Chỉ số không hợp lệ.");
+  const rawThreshold = Math.max(1, Math.floor(Number(formData.get("threshold") || 0)));
+  const threshold = metric === "SPENT" ? rawThreshold * 100 : rawThreshold;
+  const data = {
+    nameVi,
+    nameEn: String(formData.get("nameEn") || "").trim().slice(0, 80),
+    descVi: String(formData.get("descVi") || "").trim().slice(0, 300),
+    descEn: String(formData.get("descEn") || "").trim().slice(0, 300),
+    metric,
+    threshold,
+    rewardPoints: Math.min(100000, Math.max(0, Math.floor(Number(formData.get("rewardPoints") || 0)))),
+    sortOrder: Math.floor(Number(formData.get("sortOrder") || 0)),
+  };
+  const file = formData.get("iconFile") as File | null;
+  let iconUrl = String(formData.get("iconUrl") || "").trim().slice(0, 500);
+  if (file && file.size > 0) {
+    const up = await saveUploadedImage(file, "ach");
+    if (up) iconUrl = up;
+  }
+  if (id) {
+    await prisma.achievement.update({ where: { id }, data: { ...data, ...(iconUrl ? { iconUrl } : {}) } });
+    await audit(admin.id, "achievement.update", `#${id} ${nameVi}`);
+    back("/admin/achievements", "Đã lưu huy hiệu.");
+  }
+  const code = String(formData.get("code") || "").trim().toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40);
+  if (!code) backErr("/admin/achievements", "Thiếu mã huy hiệu (chỉ chữ thường, số, dấu -).");
+  const exists = await prisma.achievement.findUnique({ where: { code } });
+  if (exists) backErr("/admin/achievements", `Mã ${code} đã tồn tại.`);
+  await prisma.achievement.create({ data: { ...data, code, iconUrl } });
+  await audit(admin.id, "achievement.create", `${code} ${nameVi}`);
+  back("/admin/achievements", "Đã tạo huy hiệu.");
+}
+
+export async function toggleAchievementAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id") || 0);
+  const a = await prisma.achievement.findUnique({ where: { id } });
+  if (!a) backErr("/admin/achievements", "Không tìm thấy huy hiệu.");
+  await prisma.achievement.update({ where: { id }, data: { active: !a.active } });
+  await audit(admin.id, "achievement.toggle", `${a.code} -> ${!a.active ? "on" : "off"}`);
+  back("/admin/achievements", `Đã ${!a.active ? "bật" : "tắt"} huy hiệu ${a.nameVi}.`);
+}
+
+export async function deleteAchievementAction(formData: FormData) {
+  const admin = await requireOwner();
+  const id = Number(formData.get("id") || 0);
+  const a = await prisma.achievement.findUnique({ where: { id } });
+  if (!a) backErr("/admin/achievements", "Không tìm thấy huy hiệu.");
+  await prisma.achievement.delete({ where: { id } });
+  await audit(admin.id, "achievement.delete", a.code);
+  back("/admin/achievements", `Đã xoá huy hiệu ${a.nameVi}.`);
+}
+
+export async function adminCancelGiftAction(formData: FormData) {
+  const admin = await requireAdmin();
+  const id = Number(formData.get("id") || 0);
+  const r = await prisma.scheduledGift.updateMany({ where: { id, status: "PENDING" }, data: { status: "CANCELLED" } });
+  if (r.count === 0) backErr("/admin/gifts", "Quà này không còn huỷ được.");
+  await audit(admin.id, "gift.admin_cancel", `#${id}`);
+  back("/admin/gifts", "Đã huỷ quà đã lên lịch.");
 }

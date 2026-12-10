@@ -56,7 +56,9 @@ async function main() {
   const got = await call(`/orders/${o1?.order?.code}`, raw);
   console.log("GET ORDER ->", got.status, (got.json?.data as { order?: { status: string } })?.order?.status, got.status === 200 ? "PASS" : "FAIL");
 
-  const missing = await call("/orders", raw, { method: "POST", body: JSON.stringify({ packageId: pkg.id, qty: 1, fields: {} }) });
+  // clientRef là BẮT BUỘC ở API (chống trùng đơn) — ca này phải kèm clientRef
+  // hợp lệ thì mới đi tới được lớp kiểm tra field của game.
+  const missing = await call("/orders", raw, { method: "POST", body: JSON.stringify({ packageId: pkg.id, qty: 1, fields: {}, clientRef: "missing-field-1" }) });
   console.log("MISSING FIELD ->", missing.status, missing.json?.error?.code, missing.json?.error?.code === "MISSING_FIELD" ? "PASS" : "FAIL " + JSON.stringify(missing.json));
 
   await prisma.apiKey.update({ where: { id: keyId }, data: { revokedAt: new Date() } });

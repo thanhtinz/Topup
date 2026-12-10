@@ -1,0 +1,16 @@
+import { assertTestDb } from "./guard";
+import { loginLocked, recordLoginFailure, clearLoginFailures } from "@/lib/login-guard";
+assertTestDb();
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+const key = "login:test@example.com";
+ok("chưa sai lần nào: không khoá", !loginLocked(key));
+for (let i = 0; i < 9; i++) recordLoginFailure(key);
+ok("9 lần sai: chưa khoá", !loginLocked(key));
+recordLoginFailure(key);
+ok("10 lần sai: khoá", loginLocked(key));
+ok("email khác không bị khoá theo", !loginLocked("login:other@example.com"));
+clearLoginFailures(key);
+ok("sau khi xoá bộ đếm: mở khoá", !loginLocked(key));
+console.log(`\nKẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

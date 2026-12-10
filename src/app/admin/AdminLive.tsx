@@ -6,29 +6,18 @@ export type AdminCounts = {
   deposits: number;
   tickets: number;
   orders: number;
-  creatorApps: number;
-  creatorPayouts: number;
-  partnerApps: number;
-  partnerPayments: number;
 };
 
 const QUEUES: Array<{ key: keyof AdminCounts; label: string; href: string }> = [
   { key: "deposits", label: "Lệnh nạp chờ duyệt", href: "/admin/deposits" },
   { key: "orders", label: "Đơn đang xử lý", href: "/admin/orders" },
-  { key: "creatorPayouts", label: "Yêu cầu rút tiền Affiliate", href: "/admin/partnership/affiliate/payouts" },
-  { key: "partnerApps", label: "Hồ sơ hợp tác Partnership mới", href: "/admin/partnership/applications" },
-  { key: "partnerPayments", label: "Khoản chi Partnership chờ duyệt", href: "/admin/partnership/payments" },
   { key: "tickets", label: "Ticket hỗ trợ đang mở", href: "/admin/tickets" },
 ];
 
 type Toast = { id: number; text: string; href: string };
 
 function patchBadges(counts: AdminCounts) {
-  const derived: Record<string, number> = {
-    ...counts,
-    creatorTotal: counts.creatorApps + counts.creatorPayouts,
-    partnerTotal: counts.partnerApps + counts.partnerPayments,
-  };
+  const derived: Record<string, number> = { ...counts };
   document.querySelectorAll<HTMLElement>("[data-count-key]").forEach((el) => {
     const v = derived[el.dataset.countKey ?? ""];
     if (typeof v !== "number") return;
@@ -45,7 +34,7 @@ export default function AdminLive({ initial }: { initial: AdminCounts }) {
   const baseTitle = useRef<string>("");
   const toastId = useRef(0);
 
-  const total = counts.deposits + counts.tickets + counts.orders + counts.creatorApps + counts.creatorPayouts + counts.partnerApps + counts.partnerPayments;
+  const total = counts.deposits + counts.tickets + counts.orders;
 
   const applyCounts = useCallback((next: AdminCounts, announce: boolean) => {
     if (announce) {

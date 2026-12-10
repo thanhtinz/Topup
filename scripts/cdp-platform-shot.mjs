@@ -1,0 +1,31 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+const CHROME = "/home/hatch/workspace/tools/pptr-browsers/chrome-headless-shell/linux-157.0.8103.78/chrome-headless-shell-linux64/chrome-headless-shell";
+const PORT = 9334;
+const proc = spawn(CHROME, ["--headless", `--remote-debugging-port=${PORT}`, "--user-data-dir=/tmp/chrome-plat", "--no-sandbox", "--window-size=390,844", "about:blank"], { stdio: "ignore" });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function getWs() { for (let i = 0; i < 30; i++) { try { const r = await fetch(`http://127.0.0.1:${PORT}/json/version`); const j = await r.json(); if (j.webSocketDebuggerUrl) return j.webSocketDebuggerUrl; } catch {} await sleep(500); } throw new Error("no ws"); }
+const ws = new WebSocket(await getWs());
+await new Promise((res) => ws.addEventListener("open", res, { once: true }));
+let id = 0; const pending = new Map();
+ws.addEventListener("message", (ev) => { const m = JSON.parse(ev.data); if (m.id && pending.has(m.id)) { pending.get(m.id)(m.result); pending.delete(m.id); } });
+const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+const { targetId } = await send("Target.createTarget", { url: "about:blank" });
+const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+const S = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, sessionId, params })); });
+await S("Page.enable"); await S("Runtime.enable");
+await S("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await S("Page.navigate", { url: "http://127.0.0.1:3107/game/free-fire" });
+await sleep(3000);
+await S("Runtime.evaluate", { expression: "document.querySelector('.buy-layout')?.scrollIntoView()" });
+await sleep(800);
+const { data } = await S("Page.captureScreenshot", { format: "png" });
+fs.writeFileSync("shots/platform-panel-mobile.png", Buffer.from(data, "base64"));
+console.log("saved mobile view");
+// Bấm chọn PC rồi chụp lại
+await S("Runtime.evaluate", { expression: "[...document.querySelectorAll('.pill')].find(b => b.textContent.trim() === 'PC')?.click()" });
+await sleep(900);
+const r2 = await S("Page.captureScreenshot", { format: "png" });
+fs.writeFileSync("shots/platform-panel-pc.png", Buffer.from(r2.data, "base64"));
+console.log("saved pc view");
+ws.close(); proc.kill();

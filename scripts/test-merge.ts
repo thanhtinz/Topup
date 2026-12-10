@@ -1,3 +1,4 @@
+import { createServer } from "node:http";
 import { prisma } from "../src/lib/db";
 import { encryptSecret } from "../src/lib/crypto";
 import { syncProvider } from "../src/lib/providers";
@@ -10,7 +11,49 @@ function check(name: string, ok: boolean, extra = "") {
   if (!ok) fails++;
 }
 
+// Mock ERIS tự chứa (trước đây test phụ thuộc một server mock ngoài repo ở
+// :4560 không ai còn giữ — chạy là hỏng). Đúng hợp đồng driver: danh mục ở
+// /api/public/categories (+chi tiết formFields), mua ở /api/public/purchase,
+// /__purchases là lối kiểm tra riêng của test.
+const purchases: Array<{ categoryId: string; productId: string; data: Record<string, string> }> = [];
+const mockServer = createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://x");
+  const send = (code: number, body: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(body)); };
+  if (url.pathname === "/api/public/categories" && req.method === "GET") {
+    return send(200, { data: [
+      { id: 501, name: "Test Merge (VN) (UID)", type: "TOPUP", products: [{ id: 11, name: "100 Diamonds", price: 26000 }] },
+      { id: 502, name: "Test Merge (Login)", type: "TOPUP", products: [{ id: 21, name: "Login 30 Days", price: 130000 }] },
+    ] });
+  }
+  if (url.pathname === "/api/public/categories/501" && req.method === "GET") {
+    return send(200, { data: { image: "", formFields: [
+      { key: "uid", label: "UID", isRequired: true },
+      { key: "server", label: "Server", isRequired: true },
+    ] } });
+  }
+  if (url.pathname === "/api/public/categories/502" && req.method === "GET") {
+    return send(200, { data: { image: "", formFields: [
+      { key: "account", label: "Tài khoản", isRequired: true },
+      { key: "password", label: "Mật khẩu", isRequired: true },
+      { key: "contact", label: "Liên hệ", isRequired: true },
+    ] } });
+  }
+  if (url.pathname === "/api/public/purchase" && req.method === "POST") {
+    let raw = "";
+    req.on("data", (c) => { raw += c; });
+    req.on("end", () => {
+      const body = JSON.parse(raw) as { categoryId: string; productId: string; data: Record<string, string> };
+      purchases.push(body);
+      send(200, { data: { id: `mock-${purchases.length}` } });
+    });
+    return;
+  }
+  if (url.pathname === "/__purchases" && req.method === "GET") return send(200, purchases);
+  return send(404, { message: "not found" });
+});
+
 async function main() {
+  await new Promise<void>((r) => mockServer.listen(4560, r));
   await prisma.provider.update({
     where: { code: "ERIS" },
     data: { enabled: true, baseUrl: "http://127.0.0.1:4560", apiKeyEnc: encryptSecret("test-key") },
@@ -24,7 +67,7 @@ async function main() {
   const pkgs = await prisma.package.findMany({ where: { gameId: g.id }, orderBy: { id: "asc" } });
   check("có 2 gói", pkgs.length === 2, `thấy ${pkgs.length}`);
   const uidPkg = pkgs.find((p) => p.name === "100 Diamonds");
-  const loginPkg = pkgs.find((p) => p.name === "Gói Login 30 ngày");
+  const loginPkg = pkgs.find((p) => p.name === "Login 30 Days");
   check("gói UID: method=UID, region=VN", uidPkg?.method === "UID" && uidPkg?.region === "VN", `${uidPkg?.method}/${uidPkg?.region}`);
   check("gói Login: method=Login, region=Global", loginPkg?.method === "Login" && loginPkg?.region === "Global", `${loginPkg?.method}/${loginPkg?.region}`);
   const mf = (g.methodFieldsJson as Record<string, Array<{ key: string }>>) ?? {};
@@ -61,6 +104,7 @@ async function main() {
   check("đơn lưu giữ link Messenger của khách", savedFields.contact === "https://m.me/khach", savedFields.contact);
 
   console.log(fails === 0 ? "ALL PASS" : `${fails} FAIL`);
+  mockServer.close();
   await prisma.$disconnect();
   process.exit(fails ? 1 : 0);
 }

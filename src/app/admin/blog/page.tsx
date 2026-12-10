@@ -3,15 +3,19 @@ import { prisma } from "@/lib/db";
 import { deletePostAction, savePostAction, togglePostAction } from "./actions";
 import RichEditor from "./RichEditor";
 import { isHtmlContent, plainTextToHtml } from "@/lib/sanitize";
+import { Pager, ADMIN_PER, pageNum } from "../ui";
 
 export const dynamic = "force-dynamic";
 
 const CAT: Record<string, string> = { TIN_TUC: "Tin tức", HUONG_DAN: "Hướng dẫn", SU_KIEN: "Sự kiện" };
 
-export default async function AdminBlog({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; edit?: string }> }) {
+export default async function AdminBlog({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; edit?: string; page?: string }> }) {
   const sp = await searchParams;
-  const posts = await prisma.post.findMany({ orderBy: { createdAt: "desc" }, take: 50 });
-  const editing = sp.edit ? posts.find((p) => p.id === Number(sp.edit)) : undefined;
+  const total = await prisma.post.count();
+  const { page: pg, pages } = pageNum(sp.page, total);
+  const posts = await prisma.post.findMany({ orderBy: { createdAt: "desc" }, skip: (pg - 1) * ADMIN_PER, take: ADMIN_PER });
+  const editing = sp.edit ? await prisma.post.findUnique({ where: { id: Number(sp.edit) } }).catch(() => null) ?? undefined : undefined;
+  const pageHref = (n: number) => (n > 1 ? `/admin/blog?page=${n}` : "/admin/blog");
 
   return (
     <div>
@@ -66,6 +70,7 @@ export default async function AdminBlog({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

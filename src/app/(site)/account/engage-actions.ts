@@ -4,6 +4,13 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { toggleWishlist, toggleGameNotify } from "@/lib/engage";
+import { getPrefs } from "@/lib/prefs";
+import { dict, type Dict } from "@/lib/i18n";
+
+async function tr(): Promise<Dict> {
+  const prefs = await getPrefs();
+  return dict(prefs.lang);
+}
 
 function back(path: string, msg?: string, err?: string): never {
   const q = err ? `?err=${encodeURIComponent(err)}` : msg ? `?msg=${encodeURIComponent(msg)}` : "";
@@ -31,7 +38,7 @@ export async function removeGameNotifyAction(formData: FormData) {
   if (!user) redirect("/login");
   const id = Number(formData.get("id"));
   await prisma.gameNotifySub.deleteMany({ where: { id, userId: user.id } });
-  back("/account/alerts", "Đã tắt nhận thông báo của game");
+  back("/account/alerts", (await tr()).a_ea_game_notify_off);
 }
 
 export async function removeWishlistAction(formData: FormData) {
@@ -39,7 +46,7 @@ export async function removeWishlistAction(formData: FormData) {
   if (!user) redirect("/login");
   const id = Number(formData.get("id"));
   await prisma.wishlistItem.deleteMany({ where: { id, userId: user.id } });
-  back("/account/wishlist", "Đã bỏ khỏi danh sách yêu thích");
+  back("/account/wishlist", (await tr()).a_ea_wishlist_removed);
 }
 
 export async function togglePriceAlertAction(input: { packageId: number }): Promise<{ ok: boolean; active: boolean }> {
@@ -65,7 +72,7 @@ export async function deletePriceAlertAction(formData: FormData) {
   if (!user) redirect("/login");
   const id = Number(formData.get("id"));
   await prisma.priceAlert.deleteMany({ where: { id, userId: user.id } });
-  back("/account/alerts", "Đã xoá báo giá");
+  back("/account/alerts", (await tr()).a_ea_alert_deleted);
 }
 
 export async function reactivatePriceAlertAction(formData: FormData) {
@@ -76,12 +83,12 @@ export async function reactivatePriceAlertAction(formData: FormData) {
   if (alert) {
     await prisma.priceAlert.update({ where: { id }, data: { active: true, baselineCents: alert.package.priceCents, triggeredAt: null } });
   }
-  back("/account/alerts", "Đã bật lại báo giá theo giá hiện tại");
+  back("/account/alerts", (await tr()).a_ea_alert_reactivated);
 }
 
 export async function markAllNotificationsReadAction() {
   const user = await getCurrentUser().catch(() => null);
   if (!user) redirect("/login");
   await prisma.notification.updateMany({ where: { userId: user.id, readAt: null }, data: { readAt: new Date() } });
-  back("/account/notifications", "Đã đánh dấu tất cả là đã đọc");
+  back("/account/notifications", (await tr()).a_ea_all_read);
 }

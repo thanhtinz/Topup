@@ -1,27 +1,30 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import GameCard from "@/components/GameCard";
+import RecentGames from "@/components/RecentGames";
 import SearchBox from "@/components/SearchBox";
 import BannerCarousel from "@/components/BannerCarousel";
+import PkgImg from "@/components/PkgImg";
 import { getSettings } from "@/lib/settings";
 import { gameVisible, visiblePackages } from "@/lib/visibility";
 import { getPrefs } from "@/lib/prefs";
 import { dict } from "@/lib/i18n";
 import { fmtMoney } from "@/lib/moneyfmt";
 import { steamConfig, STEAM_SLUG } from "@/lib/steam";
-import { giftConfig, GIFT_SLUG } from "@/lib/steamgift";
 import { telegramConfig, TG_SLUG } from "@/lib/telegram";
-import { creatorConfig, getPartnerCreators } from "@/lib/creator";
-import PartnerGrid from "./creators/PartnerGrid";
+import PartnersMarquee from "@/components/PartnersMarquee";
+import { parseSocials } from "@/lib/brand-partners";
 import type { Metadata } from "next";
-import { SITE_BASE, homeJsonLd } from "@/lib/seo";
+import { SITE_BASE, homeJsonLd, jsonLdSafe } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings().catch(() => null);
-  const title = s?.seo_title || "BNTGame — Nạp game giá rẻ, giao tự động 24/7";
-  const description = s?.seo_description || "Nạp game giá rẻ tại BNTGame: giá rõ ràng, giao tự động trong vài giây, thanh toán ví & QR, hỗ trợ 24/7.";
+  const prefs = await getPrefs().catch(() => null);
+  const en = prefs?.lang === "en";
+  const title = s?.seo_title || (en ? "BNTGame — Cheap game top-ups, auto delivery 24/7" : "BNTGame — Nạp game giá rẻ, giao tự động 24/7");
+  const description = s?.seo_description || (en ? "Cheap game top-ups at BNTGame: clear prices, automatic delivery in seconds, wallet & QR payments, 24/7 support." : "Nạp game giá rẻ tại BNTGame: giá rõ ràng, giao tự động trong vài giây, thanh toán ví & QR, hỗ trợ 24/7.");
   return {
     title,
     description,
@@ -53,7 +56,7 @@ async function gamesWithPrice(where: object, take: number, orderBy: object) {
     orderBy,
   });
   return games
-    .filter((g) => g.slug !== GIFT_SLUG && gameVisible(g, g.packages.map((p) => p.provider)))
+    .filter((g) => gameVisible(g, g.packages.map((p) => p.provider)))
     .slice(0, take)
     .map((g) => ({ slug: g.slug, name: g.name, cover: g.cover, regions: g.regions, fromCents: visiblePackages(g, g.packages)[0]?.priceCents ?? null, ratingAvg: g.ratingAvg, ratingCount: g.ratingCount, soldCount: g.soldCount }));
 }
@@ -63,7 +66,7 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const s = await getSettings();
   const prefs = await getPrefs();
   const t = dict(prefs.lang);
-  const partnerCreators = s.module_creator === "1" ? await getPartnerCreators(10).catch(() => []) : [];
+  const brandPartners = await prisma.brandPartner.findMany({ where: { active: true }, orderBy: [{ sortOrder: "asc" }, { id: "asc" }], take: 60 }).catch(() => []);
   const topSlides = s.module_banner === "1" ? await (async () => {
     const games = await prisma.game.findMany({
       where: { active: true, cover: { not: "" } },
@@ -97,10 +100,6 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
   const steamGame = steamCfg.enabled
     ? await prisma.game.findUnique({ where: { slug: STEAM_SLUG }, select: { slug: true, name: true, cover: true, regions: true, ratingAvg: true, ratingCount: true, soldCount: true, active: true } })
     : null;
-  const giftCfg = await giftConfig();
-  const giftGame = giftCfg.enabled
-    ? await prisma.game.findUnique({ where: { slug: GIFT_SLUG }, select: { slug: true, name: true, cover: true, regions: true, ratingAvg: true, ratingCount: true, soldCount: true, active: true } })
-    : null;
   const tgCfg = await telegramConfig();
   const tgGame = tgCfg.enabled
     ? await prisma.game.findUnique({ where: { slug: TG_SLUG }, select: { slug: true, name: true, cover: true, regions: true, ratingAvg: true, ratingCount: true, soldCount: true, active: true, id: true } })
@@ -110,11 +109,10 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
     : null;
   const pinned = [
     ...(steamGame?.active ? [{ slug: steamGame.slug, name: steamGame.name, cover: steamGame.cover, regions: steamGame.regions, fromCents: steamCfg.unitPriceCents, ratingAvg: steamGame.ratingAvg, ratingCount: steamGame.ratingCount, soldCount: steamGame.soldCount }] : []),
-    ...(giftGame?.active ? [{ slug: giftGame.slug, name: giftGame.name, cover: giftGame.cover, regions: giftGame.regions, fromCents: null as number | null, ratingAvg: giftGame.ratingAvg, ratingCount: giftGame.ratingCount, soldCount: giftGame.soldCount }] : []),
     ...(tgGame?.active ? [{ slug: tgGame.slug, name: tgGame.name, cover: tgGame.cover, regions: tgGame.regions, fromCents: tgFromCents, ratingAvg: tgGame.ratingAvg, ratingCount: tgGame.ratingCount, soldCount: tgGame.soldCount }] : []),
   ];
   const best = pinned.length
-    ? [...pinned, ...bestRaw.filter((g) => g.slug !== STEAM_SLUG && g.slug !== GIFT_SLUG && g.slug !== TG_SLUG)].slice(0, 12)
+    ? [...pinned, ...bestRaw.filter((g) => g.slug !== STEAM_SLUG && g.slug !== TG_SLUG)].slice(0, 12)
     : bestRaw;
   let newest = await gamesWithPrice({ isNew: true, ...genreWhere }, 6, { createdAt: "desc" });
   if (!newest.length) newest = await gamesWithPrice(genreWhere, 6, { createdAt: "desc" });
@@ -127,8 +125,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
 
   return (
     <main>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd()) }} />
-      <BannerCarousel banners={topSlides} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLdSafe(homeJsonLd()) }} />
+      <BannerCarousel banners={topSlides} t={t} />
 
       <section className="hero">
         <div className="container hero-grid">
@@ -136,12 +134,12 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <span className="eyebrow">{t.eyebrow}</span>
             <h1 className="display">{heroTitle}</h1>
             <p className="lede">{heroSub}</p>
-            <SearchBox placeholder={t.search_ph} />
+            <SearchBox placeholder={t.search_ph} t={t} />
           </div>
         </div>
       </section>
 
-      <section className="genres" aria-label="Thể loại">
+      <section className="genres" aria-label={t.p_home_genres_aria}>
         <div className="container">
           <div className="genres-row">
             {GENRES.map((g) => (
@@ -159,9 +157,9 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
             <div className="section-head">
               <div>
                 <h2 style={{ color: "#D92D20" }}>Flash Sale</h2>
-                <p>Giá sốc trong thời gian ngắn — hết giờ hoặc hết suất là về giá thường.</p>
+                <p>{t.p_home_flash_sub}</p>
               </div>
-              <Link className="see-all" href="/flash-sale">Xem tất cả
+              <Link className="see-all" href="/flash-sale">{t.view_all}
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6"/></svg>
               </Link>
             </div>
@@ -171,15 +169,15 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
                 const off = Math.max(0, Math.round((1 - f.salePriceCents / p.priceCents) * 100));
                 return (
                   <Link key={p.id} className="flash-card" href={`/game/${p.game.slug}?pkg=${p.id}`}>
-                    {p.imageUrl || p.game.cover ? <img src={p.imageUrl || p.game.cover} alt="" loading="lazy" referrerPolicy="no-referrer" /> : null}
+                    <PkgImg src={p.imageUrl || p.game.cover} />
                     <div className="flash-body">
                       <b>{p.name}</b>
                       <span className="muted">{p.game.name}</span>
                       <span className="flash-price">{fmtMoney(f.salePriceCents, prefs.cur, prefs.lang)} <s>{fmtMoney(p.priceCents, prefs.cur, prefs.lang)}</s></span>
                       <span className="flash-meta">
                         <span className="flash-off">-{off}%</span>
-                        {f.stockLimit != null && <span className="muted">Còn {Math.max(0, f.stockLimit - f.soldCount)}/{f.stockLimit} suất</span>}
-                        <span className="muted">Đến {f.endsAt.toLocaleString(prefs.lang === "en" ? "en-US" : "vi-VN")}</span>
+                        {f.stockLimit != null && <span className="muted">{t.p_fs_slots.replace("{a}", String(Math.max(0, f.stockLimit - f.soldCount))).replace("{b}", String(f.stockLimit))}</span>}
+                        <span className="muted">{t.p_home_flash_until.replace("{time}", f.endsAt.toLocaleString(prefs.lang === "en" ? "en-US" : "vi-VN"))}</span>
                       </span>
                     </div>
                   </Link>
@@ -189,6 +187,8 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
           </div>
         </section>
       )}
+
+      <RecentGames lang={prefs.lang} />
 
       <section className="section" id="ban-chay" style={{ paddingTop: 0 }}>
         <div className="container">
@@ -246,6 +246,38 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
+      {s.module_gifts !== "0" && (
+        <section className="section" style={{ paddingTop: 0 }}>
+          <div className="container">
+            <div style={{ borderRadius: 24, overflow: "hidden", background: "linear-gradient(120deg,#FFF5F9 0%,#FFE4F0 45%,#E2F0FF 100%)", border: "1px solid #F3D9E4", padding: "30px 30px 26px" }}>
+              <div style={{ display: "flex", gap: 28, flexWrap: "wrap", alignItems: "center" }}>
+                <div style={{ flex: "1 1 340px", minWidth: 280 }}>
+                  <span className="eyebrow">{prefs.lang === "en" ? "New" : "Tính năng mới"}</span>
+                  <h2 style={{ margin: "10px 0 8px", fontSize: 30, lineHeight: 1.2 }}>
+                    {prefs.lang === "en" ? "Gift a top-up pack with a beautiful card" : "Tặng gói nạp kèm thiệp quà xinh xắn"}
+                  </h2>
+                  <p style={{ margin: "0 0 18px", opacity: 0.78, lineHeight: 1.6 }}>
+                    {prefs.lang === "en"
+                      ? "Pick a pack, choose a card design (birthday, Christmas, Lunar New Year...), write your message and send the link. Your friend opens it, enters their game UID and receives the pack instantly."
+                      : "Chọn gói nạp, chọn mẫu thiệp (sinh nhật, Giáng sinh, Tết...), viết lời nhắn rồi gửi link. Bạn của bạn mở link, nhập UID game là nhận gói ngay."}
+                  </p>
+                  <Link href="/games" className="btn btn-primary">
+                    {prefs.lang === "en" ? "Choose a game to gift" : "Chọn game để tặng quà"}
+                  </Link>
+                </div>
+                <div style={{ display: "flex", gap: 14, flex: "1 1 380px", minWidth: 300 }}>
+                  {["birthday", "tet", "valentine"].map((id, i) => (
+                    <Link key={id} href={`/gift/preview?template=${id}`} style={{ flex: 1, transform: `rotate(${i === 1 ? 0 : i === 0 ? -3 : 3}deg) translateY(${i === 1 ? -8 : 6}px)` }}>
+                      <img src={`/uploads/gift-art-${id}.webp`} alt="" style={{ width: "100%", aspectRatio: "4/5", objectFit: "cover", borderRadius: 18, border: "4px solid #fff", boxShadow: "0 18px 38px rgba(190,40,110,.28)", display: "block" }} loading="lazy" />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="section" style={{ paddingTop: 0 }}>
         <div className="container">
           <div className="section-head">
@@ -262,19 +294,20 @@ export default async function HomePage({ searchParams }: { searchParams: Promise
         </div>
       </section>
 
-      {partnerCreators.length > 0 && (
+      {brandPartners.length > 0 && (
         <section className="section" style={{ paddingTop: 0 }}>
           <div className="container">
             <div className="section-head">
               <div>
-                <h2>Đồng hành cùng BNTGame</h2>
-                <p>Các Affiliate có doanh số cao đang hợp tác cùng BNTGame — bấm vào từng Affiliate để xem kênh của họ.</p>
+                <h2>{t.p_home_partner_title}</h2>
+                <p>{t.p_home_partner_sub}</p>
               </div>
             </div>
-            <PartnerGrid creators={partnerCreators} />
-            <div className="grid-cta">
-              <Link className="btn btn-outline" href="/creators/partners">Xem tất cả Affiliate</Link>
-            </div>
+            <PartnersMarquee
+              partners={brandPartners.map((p) => ({ id: p.id, name: p.name, logoUrl: p.logoUrl, description: p.description, socials: parseSocials(p.socialsJson) }))}
+              channelsLabel={t.p_partner_channels}
+              closeLabel={t.x_close}
+            />
           </div>
         </section>
       )}

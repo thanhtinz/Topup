@@ -15,6 +15,7 @@ const P: Record<string, React.ReactNode> = {
   image: (<><rect x="3.5" y="5" width="17" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="m5 18 5-5 3 3 3.5-3.5L20 16" /></>),
   users: (<><circle cx="9" cy="8.5" r="3.5" /><path d="M3.5 20c.6-3.2 2.8-5 5.5-5s4.9 1.8 5.5 5" /><path d="M16 5.4a3.5 3.5 0 0 1 0 6.2M17.8 15.4c1.5.7 2.4 2.2 2.7 4.6" /></>),
   wallet: (<><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M3 10h18" /><circle cx="16.8" cy="14.8" r="1.2" /></>),
+  lock: (<><rect x="5" y="10.5" width="14" height="9.5" rx="2" /><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" /><circle cx="12" cy="15.2" r="1.3" /></>),
   server: (<><rect x="3.5" y="4" width="17" height="7" rx="2" /><rect x="3.5" y="13" width="17" height="7" rx="2" /><circle cx="7.5" cy="7.5" r="1" fill="currentColor" /><circle cx="7.5" cy="16.5" r="1" fill="currentColor" /></>),
   card: (<><rect x="3" y="5.5" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h4" /></>),
   puzzle: (<><rect x="3.5" y="3.5" width="7" height="7" rx="1.8" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.8" /><path d="M13.5 6.8h3.2a3.3 3.3 0 1 0 3.3-3.3M6.8 13.5v3.2a3.3 3.3 0 1 0 3.3 3.3" /></>),
@@ -27,6 +28,7 @@ const P: Record<string, React.ReactNode> = {
   mail: (<><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="m3.5 7 8.5 6 8.5-6" /></>),
   chart: (<><path d="M4 20V10M10 20V4M16 20v-7M21 20H3" /></>),
   flag: (<><path d="M5 21V4" /><path d="M5 4h12l-2.5 4L17 12H5" /></>),
+  bolt: (<><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2Z" /></>),
   chev: (<><path d="m6 9 6 6 6-6" /></>),
 };
 

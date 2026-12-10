@@ -1,6 +1,7 @@
 import { toggleHelpfulAction } from "@/app/actions";
 import { fmtMoney, type Cur } from "@/lib/moneyfmt";
 import GameReviewForm from "./GameReviewForm";
+import { gfmt, type GameDict } from "@/lib/i18n-parts/g";
 
 export type ReviewRow = {
   id: number;
@@ -23,19 +24,21 @@ type Props = {
   perReview: number;
   cur: Cur;
   lang: string;
+  t: GameDict;
 };
 
 export default function Reviews(p: Props) {
   const en = p.lang === "en";
+  const t = p.t;
   const locale = en ? "en-US" : "vi-VN";
   const relTime = (d: Date) => {
     const mins = Math.floor((Date.now() - d.getTime()) / 60000);
-    if (mins < 1) return en ? "Just now" : "Vừa xong";
-    if (mins < 60) return en ? `${mins}m ago` : `${mins} phút trước`;
+    if (mins < 1) return t.g_rv_just_now;
+    if (mins < 60) return gfmt(t.g_rv_min_ago, { n: mins });
     const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return en ? `${hrs}h ago` : `${hrs} giờ trước`;
+    if (hrs < 24) return gfmt(t.g_rv_hour_ago, { n: hrs });
     const days = Math.floor(hrs / 24);
-    if (days < 30) return en ? `${days}d ago` : `${days} ngày trước`;
+    if (days < 30) return gfmt(t.g_rv_day_ago, { n: days });
     return d.toLocaleDateString(locale);
   };
   const starRow = (v: number, size = 15) => (
@@ -48,12 +51,12 @@ export default function Reviews(p: Props) {
   const avg = p.ratingAvg > 0 ? p.ratingAvg : 5;
   return (
     <section className="rv" id="reviews">
-      <h2 className="rv-h">{en ? "Reviews" : "Đánh giá"}</h2>
+      <h2 className="rv-h">{t.g_rv_title}</h2>
       <div className="rv-head">
         <div className="rv-sum">
           <b>{avg.toFixed(1)}</b>
           {starRow(avg, 26)}
-          <span>{p.ratingCount.toLocaleString(locale)} {en ? "Reviews" : "Đánh giá"}</span>
+          <span>{p.ratingCount.toLocaleString(locale)} {t.g_rv_title}</span>
         </div>
         <div className="rv-bars">
           {[5, 4, 3, 2, 1].map((n) => (
@@ -67,9 +70,9 @@ export default function Reviews(p: Props) {
       </div>
 
       {p.myOrder ? (
-        <GameReviewForm orderId={p.myOrder.id} orderCode={p.myOrder.code} perReview={p.perReview} back={`/game/${p.slug}`} lang={p.lang} />
+        <GameReviewForm orderId={p.myOrder.id} orderCode={p.myOrder.code} perReview={p.perReview} back={`/game/${p.slug}`} lang={p.lang} t={t} />
       ) : (
-        <p className="rv-note">{en ? "Only customers with a delivered order for this game can write a review." : "Chỉ khách đã mua và được giao thành công game này mới viết đánh giá được. Đánh giá của bạn sẽ hiện tại đây và ở trang Đơn hàng."}</p>
+        <p className="rv-note">{t.g_rv_note}</p>
       )}
 
       <div className="rv-list">
@@ -97,20 +100,20 @@ export default function Reviews(p: Props) {
                 <input type="hidden" name="back" value={`/game/${p.slug}`} />
                 <button type="submit" className={p.myVotes.has(r.id) ? "rv-help on" : "rv-help"} aria-pressed={p.myVotes.has(r.id)}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M7 10v12" /><path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" /></svg>
-                  {en ? "Helpful" : "Hữu ích"}{r.helpfulCount > 0 ? ` (${r.helpfulCount})` : ""}
+                  {t.g_rv_helpful}{r.helpfulCount > 0 ? ` (${r.helpfulCount})` : ""}
                 </button>
               </form>
               <div className="rv-value">
                 <span className="rv-value-lab">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z" /><path d="M14 8H8" /><path d="M16 12H8" /><path d="M13 16H8" /></svg>
-                  {en ? "Order value" : "Giá trị đơn"}
+                  {t.g_rv_order_value}
                 </span>
                 <b>{fmtMoney(r.order.totalCents, p.cur, p.lang)}</b>
               </div>
             </div>
           </article>
         ))}
-        {!p.reviewRows.length && <p className="muted" style={{ padding: "10px 0 2px" }}>{en ? "No reviews yet." : "Chưa có đánh giá nào cho game này."}</p>}
+        {!p.reviewRows.length && <p className="muted" style={{ padding: "10px 0 2px" }}>{t.g_rv_empty}</p>}
       </div>
     </section>
   );

@@ -1,7 +1,9 @@
-import { PrismaClient } from "@prisma/client";
+import "dotenv/config";
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import bcrypt from "bcryptjs";
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 
 type SeedGame = {
   name: string; slug: string; cover: string; genre: string;
@@ -128,6 +130,16 @@ async function main() {
     create: { code: "ERIS", name: "Eris (naperis.com)", baseUrl: "https://naperis.com", markupPercent: 5, enabled: false },
     update: {},
   });
+  await prisma.provider.upsert({
+    where: { code: "ARCADEZY" },
+    create: { code: "ARCADEZY", name: "Arcadezy", baseUrl: "https://arcadezy.com", markupPercent: 5, enabled: false },
+    update: {},
+  });
+  await prisma.provider.upsert({
+    where: { code: "RECHARGEGAME" },
+    create: { code: "RECHARGEGAME", name: "RechargeGame", baseUrl: "https://api.rechargegame.games", markupPercent: 5, enabled: false },
+    update: {},
+  });
   if ((await prisma.vipTier.count()) === 0) {
     await prisma.vipTier.createMany({
       data: [
@@ -144,6 +156,31 @@ async function main() {
     create: { code: "WELCOME10", percent: 10, active: true },
     update: {},
   });
+  const achSeeds = [
+    { code: "first-purchase", nameVi: "Lần đầu tiên", nameEn: "First Purchase", descVi: "Hoàn thành đơn nạp đầu tiên của bạn.", descEn: "Complete your first top-up order.", metric: "ORDERS", threshold: 1, rewardPoints: 10, sortOrder: 1 },
+    { code: "spender-starter", nameVi: "Chịu chi", nameEn: "Warm-Up Spender", descVi: "Tổng tiền đã chi đạt $3.", descEn: "Reach $3 in total spending.", metric: "SPENT", threshold: 300, rewardPoints: 25, sortOrder: 2 },
+    { code: "explorer-3", nameVi: "Người khám phá", nameEn: "Explorer", descVi: "Nạp cho 3 game khác nhau.", descEn: "Top up 3 different games.", metric: "GAMES", threshold: 3, rewardPoints: 15, sortOrder: 3 },
+    { code: "wanderer-5", nameVi: "Lữ khách", nameEn: "Wanderer", descVi: "Nạp cho 5 game khác nhau.", descEn: "Top up 5 different games.", metric: "GAMES", threshold: 5, rewardPoints: 25, sortOrder: 4 },
+    { code: "regular-10", nameVi: "Khách quen", nameEn: "Regular", descVi: "Hoàn thành 10 đơn nạp.", descEn: "Complete 10 top-up orders.", metric: "ORDERS", threshold: 10, rewardPoints: 25, sortOrder: 5 },
+    { code: "generous-25", nameVi: "Hào phóng", nameEn: "Generous", descVi: "Tổng tiền đã chi đạt $25.", descEn: "Reach $25 in total spending.", metric: "SPENT", threshold: 2500, rewardPoints: 40, sortOrder: 6 },
+    { code: "game-collector", nameVi: "Nhà sưu tầm game", nameEn: "Game Collector", descVi: "Nạp cho 10 game khác nhau.", descEn: "Top up 10 different games.", metric: "GAMES", threshold: 10, rewardPoints: 50, sortOrder: 7 },
+    { code: "loyal-gamer", nameVi: "Game thủ trung thành", nameEn: "Loyal Gamer", descVi: "Hoàn thành 20 đơn nạp.", descEn: "Complete 20 top-up orders.", metric: "ORDERS", threshold: 20, rewardPoints: 50, sortOrder: 8 },
+    { code: "bottomless-100", nameVi: "Ví không đáy", nameEn: "Bottomless Wallet", descVi: "Tổng tiền đã chi đạt $100.", descEn: "Reach $100 in total spending.", metric: "SPENT", threshold: 10000, rewardPoints: 75, sortOrder: 9 },
+    { code: "veteran-50", nameVi: "Cựu binh", nameEn: "Veteran", descVi: "Hoàn thành 50 đơn nạp.", descEn: "Complete 50 top-up orders.", metric: "ORDERS", threshold: 50, rewardPoints: 100, sortOrder: 10 },
+    { code: "game-sage-20", nameVi: "Bách khoa game", nameEn: "Game Sage", descVi: "Nạp cho 20 game khác nhau.", descEn: "Top up 20 different games.", metric: "GAMES", threshold: 20, rewardPoints: 100, sortOrder: 11 },
+    { code: "warlord-100", nameVi: "Chiến thần nạp", nameEn: "Top-Up Warlord", descVi: "Hoàn thành 100 đơn nạp.", descEn: "Complete 100 top-up orders.", metric: "ORDERS", threshold: 100, rewardPoints: 200, sortOrder: 12 },
+    { code: "big-spender", nameVi: "Đại gia", nameEn: "Big Spender", descVi: "Tổng tiền đã chi đạt $500.", descEn: "Reach $500 in total spending.", metric: "SPENT", threshold: 50000, rewardPoints: 100, sortOrder: 13 },
+    { code: "collection-king-35", nameVi: "Vua sưu tầm", nameEn: "Collection King", descVi: "Nạp cho 35 game khác nhau.", descEn: "Top up 35 different games.", metric: "GAMES", threshold: 35, rewardPoints: 200, sortOrder: 14 },
+    { code: "unstoppable-200", nameVi: "Không ngừng nghỉ", nameEn: "Unstoppable", descVi: "Hoàn thành 200 đơn nạp.", descEn: "Complete 200 top-up orders.", metric: "ORDERS", threshold: 200, rewardPoints: 350, sortOrder: 15 },
+    { code: "tycoon-1000", nameVi: "Phú hào", nameEn: "Tycoon", descVi: "Tổng tiền đã chi đạt $1.000.", descEn: "Reach $1,000 in total spending.", metric: "SPENT", threshold: 100000, rewardPoints: 250, sortOrder: 16 },
+    { code: "library-master-50", nameVi: "Chủ nhân thư viện", nameEn: "Library Master", descVi: "Nạp cho 50 game khác nhau.", descEn: "Top up 50 different games.", metric: "GAMES", threshold: 50, rewardPoints: 350, sortOrder: 17 },
+    { code: "legend", nameVi: "Huyền thoại", nameEn: "Legend", descVi: "Tổng tiền đã chi đạt $2.000 — đỉnh cao của BNT Game.", descEn: "Reach $2,000 in total spending — the pinnacle of BNT Game.", metric: "SPENT", threshold: 200000, rewardPoints: 500, sortOrder: 18 },
+    { code: "living-legend-500", nameVi: "Huyền thoại sống", nameEn: "Living Legend", descVi: "Hoàn thành 500 đơn nạp.", descEn: "Complete 500 top-up orders.", metric: "ORDERS", threshold: 500, rewardPoints: 750, sortOrder: 19 },
+    { code: "god-of-wealth-5000", nameVi: "Thần tài", nameEn: "God of Wealth", descVi: "Tổng tiền đã chi đạt $5.000.", descEn: "Reach $5,000 in total spending.", metric: "SPENT", threshold: 500000, rewardPoints: 1000, sortOrder: 20 },
+  ];
+  for (const a of achSeeds) {
+    await prisma.achievement.upsert({ where: { code: a.code }, create: a, update: {} });
+  }
   console.log("Seed xong: admin@bnttopup.local / demo@bnttopup.local, 14 game");
 }
 

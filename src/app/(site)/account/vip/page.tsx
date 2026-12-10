@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
 import { pointsConfig, getVipTiers, resolveTier, spend30dCents, ensureMonthlyCoupon, checkLateCompensation } from "@/lib/points";
 import { getSettings } from "@/lib/settings";
+import { getPrefs } from "@/lib/prefs";
+import { dict } from "@/lib/i18n";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +18,8 @@ const crownSvg = (
 
 export default async function VipPage() {
   const user = await requireUser();
+  const prefs = await getPrefs();
+  const t = dict(prefs.lang);
   const cfg = await pointsConfig();
   const tiers = await getVipTiers();
   const spend = await spend30dCents(user.id);
@@ -32,8 +36,8 @@ export default async function VipPage() {
   const hasPerks = Boolean(firstDiscountTier || firstCouponTier || firstLateTier);
   const settings = await getSettings();
   const fillFaq = (a: string) => a
-    .replaceAll("{tiers_clause}", tiers.length ? `, gồm các hạng ${tiers.map((t) => t.name).join(", ")}` : "")
-    .replaceAll("{thresholds_clause}", tiers.some((t) => t.thresholdCents > 0) ? `Ngưỡng hiện tại: ${tiers.filter((t) => t.thresholdCents > 0).map((t) => `${t.name} từ ${fmtUSD(t.thresholdCents)}`).join(", ")}.` : "Hiện chưa có hạng nào được mở.")
+    .replaceAll("{tiers_clause}", tiers.length ? t.a_vip_faq_tiers_clause.replace("{tiers}", tiers.map((x) => x.name).join(", ")) : "")
+    .replaceAll("{thresholds_clause}", tiers.some((x) => x.thresholdCents > 0) ? t.a_vip_faq_thresholds.replace("{list}", tiers.filter((x) => x.thresholdCents > 0).map((x) => t.a_vip_faq_tier_from.replace("{name}", x.name).replace("{amount}", fmtUSD(x.thresholdCents))).join(", ")) : t.a_vip_faq_thresholds_none)
     .replaceAll("{per_review}", String(cfg.perReview))
     .replaceAll("{daily_cap}", String(cfg.dailyCap))
     .replaceAll("{max_pay_percent}", String(cfg.maxPayPercent));
@@ -48,16 +52,16 @@ export default async function VipPage() {
   return (
     <main className="pf-wrap">
       <div className="pf-col">
-        <p className="crumb"><Link href="/account">← Hồ sơ</Link></p>
-        <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "4px 0 4px" }}>Câu lạc bộ</h1>
-        <p className="muted" style={{ marginBottom: 14, fontSize: 13.5 }}>Đánh giá đơn hàng để tích điểm và dùng điểm khi thanh toán.</p>
+        <p className="crumb"><Link href="/account">← {t.a_profile}</Link></p>
+        <h1 style={{ fontFamily: "var(--font-display)", fontSize: 26, fontWeight: 800, margin: "4px 0 4px" }}>{t.a_vip_club}</h1>
+        <p className="muted" style={{ marginBottom: 14, fontSize: 13.5 }}>{t.a_vip_sub}</p>
 
         <section className="vip-panel">
           <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 17, display: "flex", alignItems: "center", gap: 9 }}>
             {tier?.iconUrl ? <img src={tier.iconUrl} alt="" style={{ width: 22, height: 22, objectFit: "contain" }} /> : null}
             VIP
           </div>
-          {tiers.length === 0 && <p className="muted" style={{ fontSize: 13.5, margin: "10px 0 4px" }}>Chưa có hạng VIP nào. Các hạng sẽ hiện ở đây khi được tạo.</p>}
+          {tiers.length === 0 && <p className="muted" style={{ fontSize: 13.5, margin: "10px 0 4px" }}>{t.a_vip_none}</p>}
           <div className="vip-steps">
             {tiers.map((t, i) => (
               <div key={t.id} style={{ display: "contents" }}>
@@ -75,29 +79,29 @@ export default async function VipPage() {
                 <div className="v-head">
                   <span className="vip-avatar">{initial}</span>
                   <span className="vip-name">{t.name}</span>
-                  {i === tierIdx && <span className="vip-pill">Hạng của bạn</span>}
+                  {i === tierIdx && <span className="vip-pill">{dict(prefs.lang).a_vip_your_tier}</span>}
                 </div>
                 <span className="vip-crown">{crownOf(t)}</span>
                 <div className="vip-spend">
-                  Chi tiêu 30 ngày
+                  {dict(prefs.lang).a_vip_spend30}
                   <b>{fmtUSD(spend)}{i === tierIdx && nextTier ? <span className="of"> / {fmtUSD(nextTier.thresholdCents)}</span> : ""}</b>
                 </div>
-                {t.discountPercent > 0 && <div className="vip-next" style={{ color: "var(--accent)", fontWeight: 700 }}>Giảm {t.discountPercent}% mọi đơn nạp</div>}
+                {t.discountPercent > 0 && <div className="vip-next" style={{ color: "var(--accent)", fontWeight: 700 }}>{dict(prefs.lang).a_vip_discount_all.replace("{pct}", String(t.discountPercent))}</div>}
                 <div className="vip-next">
                   {i === tierIdx
                     ? nextTier
-                      ? `Chi thêm ${fmtUSD(nextTier.thresholdCents - spend)} để lên ${nextTier.name}`
-                      : "Bạn đang ở hạng cao nhất"
+                      ? dict(prefs.lang).a_vip_spend_more.replace("{amount}", fmtUSD(nextTier.thresholdCents - spend)).replace("{tier}", nextTier.name)
+                      : dict(prefs.lang).a_vip_top_tier
                     : i < tierIdx
-                      ? "Đã đạt hạng này"
-                      : `Cần chi tiêu ${fmtUSD(t.thresholdCents)} trong 30 ngày`}
+                      ? dict(prefs.lang).a_vip_reached
+                      : dict(prefs.lang).a_vip_need_spend.replace("{amount}", fmtUSD(t.thresholdCents))}
                 </div>
               </div>
             ))}
           </div>
 
-          <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 17, margin: "16px 0 10px" }}>Quyền lợi VIP</div>
-          {!hasPerks && <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>Chưa có quyền lợi nào được mở ở các hạng.</p>}
+          <div style={{ fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 17, margin: "16px 0 10px" }}>{t.a_vip_perks}</div>
+          {!hasPerks && <p className="muted" style={{ fontSize: 13, margin: "0 0 6px" }}>{t.a_vip_no_perks}</p>}
           <div className="perk-grid">
             {firstDiscountTier && (
               <div className="perk-card">
@@ -105,11 +109,11 @@ export default async function VipPage() {
                 <span className="p-ico">
                   <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M19 5 5 19" /><circle cx="6.5" cy="6.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /></svg>
                 </span>
-                <b>Giảm giá mọi đơn</b>
+                <b>{t.a_vip_perk_discount}</b>
                 {tier && tier.discountPercent > 0 ? (
-                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Đang giảm {tier.discountPercent}%{maxDiscount > tier.discountPercent ? ` · cao nhất ${maxDiscount}%` : ""}</p>
+                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_perk_discount_active.replace("{pct}", String(tier.discountPercent))}{maxDiscount > tier.discountPercent ? t.a_vip_perk_discount_max_suffix.replace("{max}", String(maxDiscount)) : ""}</p>
                 ) : maxDiscount > (firstDiscountTier?.discountPercent ?? 0) ? (
-                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Tới {maxDiscount}% ở hạng cao nhất</p>
+                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_perk_discount_upto.replace("{max}", String(maxDiscount))}</p>
                 ) : null}
               </div>
             )}
@@ -119,14 +123,14 @@ export default async function VipPage() {
               <span className="p-ico">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" /><path d="M13 5v2M13 17v2M13 11v2" /></svg>
               </span>
-              <b>Khuyến mãi tháng</b>
+              <b>{t.a_perk_monthly_promo}</b>
               {tier && tier.couponPercent > 0 && coupon ? (
                 <>
                   <div><span className="perk-code">{coupon}</span></div>
-                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Giảm {tier.couponPercent}% · 1 lượt · hết hạn cuối tháng</p>
+                  <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_coupon_detail.replace("{pct}", String(tier.couponPercent))}</p>
                 </>
               ) : !firstCouponTier ? (
-                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Hiện chưa mở quyền lợi này.</p>
+                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_perk_unavailable}</p>
               ) : null}
             </div>
             )}
@@ -136,11 +140,11 @@ export default async function VipPage() {
               <span className="p-ico">
                 <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></svg>
               </span>
-              <b>Bồi thường chậm trễ</b>
+              <b>{t.a_perk_late_comp}</b>
               {tier?.lateComp ? (
-                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Đã mở · +{cfg.vipLatePoints} điểm khi giao chậm quá {cfg.vipLateHours}h</p>
+                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_late_detail.replace("{points}", String(cfg.vipLatePoints)).replace("{hours}", String(cfg.vipLateHours))}</p>
               ) : !firstLateTier ? (
-                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>Hiện chưa mở quyền lợi này.</p>
+                <p className="muted" style={{ fontSize: 12, marginTop: 5 }}>{t.a_vip_perk_unavailable}</p>
               ) : null}
             </div>
             )}
@@ -148,7 +152,7 @@ export default async function VipPage() {
         </section>
 
         <section className="pf-card">
-          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 18, margin: "0 0 4px" }}>Câu hỏi thường gặp về VIP</h2>
+          <h2 style={{ fontFamily: "var(--font-display)", fontSize: 18, margin: "0 0 4px" }}>{t.a_vip_faq_title}</h2>
 {faqItems.map((f, i) => (
             <details key={i} className="faq-item" open={i === 0}>
               <summary>{f.q}</summary>

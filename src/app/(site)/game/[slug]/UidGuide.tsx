@@ -9,7 +9,8 @@ export default function UidGuide({ steps, label, closeLabel }: { steps: GuideSte
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     document.addEventListener("keydown", onKey);
     document.body.style.overflow = "hidden";
-    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; };
+    document.body.classList.add("modal-open");
+    return () => { document.removeEventListener("keydown", onKey); document.body.style.overflow = ""; document.body.classList.remove("modal-open"); };
   }, [open ]);
   if (!steps.length) return null;
   return (

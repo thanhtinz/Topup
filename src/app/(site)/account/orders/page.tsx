@@ -1,10 +1,13 @@
 import Link from "next/link";
-import type { OrderStatus } from "@prisma/client";
+import type { OrderStatus } from "@/generated/prisma/client";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
+import { publicOrderNote } from "@/lib/orders";
 import { orderGroup } from "@/lib/order-groups";
 import { pointsConfig } from "@/lib/points";
+import { getPrefs } from "@/lib/prefs";
+import { dict, type Dict } from "@/lib/i18n";
 import RateForm from "./RateForm";
 import { ClearClientRefs } from "@/components/ClientRefInput";
 import OrderCard, { type OrderCardData } from "./OrderCard";
@@ -13,15 +16,18 @@ export const dynamic = "force-dynamic";
 
 const PER = 20;
 
-const STATUS_VI: Record<string, string> = {
-  PENDING: "Chờ xử lý",
-  PROCESSING: "Đang xử lý",
-  PARTIAL: "Giao một phần",
-  DELIVERED: "Đã giao",
-  FAILED: "Thất bại",
-  REFUNDED: "Đã hoàn tiền",
-  CANCELLED: "Đã huỷ",
-};
+const STATUS_CODES = ["PENDING", "PROCESSING", "PARTIAL", "DELIVERED", "FAILED", "REFUNDED", "CANCELLED"];
+function statusLabels(t: Dict): Record<string, string> {
+  return {
+    PENDING: t.a_os_pending,
+    PROCESSING: t.a_os_processing,
+    PARTIAL: t.a_os_partial,
+    DELIVERED: t.a_os_delivered,
+    FAILED: t.a_os_failed,
+    REFUNDED: t.a_os_refunded,
+    CANCELLED: t.a_os_cancelled,
+  };
+}
 
 const ST: Record<string, { bg: string; fg: string }> = {
   PENDING: { bg: "#FEF3C7", fg: "#92400E" },
@@ -41,10 +47,15 @@ const statTile = (d: string) => (
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ g?: string; q?: string; status?: string; from?: string; to?: string; page?: string; msg?: string; err?: string }> }) {
   const user = await requireUser();
+  const prefs = await getPrefs();
+  const t = dict(prefs.lang);
+  const loc = prefs.lang === "en" ? "en-US" : "vi-VN";
+  const STATUS_VI = statusLabels(t);
+  const GROUP_LABEL: Record<string, string> = { wait: t.a_group_wait, doing: t.a_group_doing, done: t.a_group_done, cancel: t.a_group_cancel, refund: t.a_group_refund };
   const sp = await searchParams;
   const gObj = orderGroup(sp.g);
   const g = gObj?.key;
-  const status = sp.status && STATUS_VI[sp.status] ? (sp.status as OrderStatus) : undefined;
+  const status = sp.status && STATUS_CODES.includes(sp.status) ? (sp.status as OrderStatus) : undefined;
   const q = (sp.q ?? "").trim();
   const from = /^\d{4}-\d{2}-\d{2}$/.test(sp.from ?? "") ? sp.from : undefined;
   const to = /^\d{4}-\d{2}-\d{2}$/.test(sp.to ?? "") ? sp.to : undefined;
@@ -93,20 +104,20 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     return `/account/orders?${p.toString()}`;
   };
   const stats = [
-    { label: "Tổng số đơn", value: String(totalOrders), icon: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" },
-    { label: "Đã giao", value: String(delivered), icon: "M20 6 9 17l-5-5" },
-    { label: "Chờ xử lý", value: String(waiting), icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v6l4 2" },
-    { label: "Tổng đã chi", value: fmtUSD(spent), icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-17v14M15 6.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3.5 1.1-3.5 2.7 0 3.9 7 2 7 5.6 0 1.6-1.6 2.7-3.5 2.7-1.3 0-2.5-.6-3.1-1.6" },
+    { label: t.a_ord_total, value: String(totalOrders), icon: "M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01" },
+    { label: t.a_os_delivered, value: String(delivered), icon: "M20 6 9 17l-5-5" },
+    { label: t.a_os_pending, value: String(waiting), icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-14v6l4 2" },
+    { label: t.a_ord_spent, value: fmtUSD(spent), icon: "M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-17v14M15 6.5c-.6-1-1.7-1.5-3-1.5-1.9 0-3.5 1.1-3.5 2.7 0 3.9 7 2 7 5.6 0 1.6-1.6 2.7-3.5 2.7-1.3 0-2.5-.6-3.1-1.6" },
   ];
 
   return (
     <main className="bsx">
       <ClearClientRefs />
       <div className="container" style={{ maxWidth: 880, paddingTop: 28, paddingBottom: 52 }}>
-        <p className="crumb"><Link href="/account">← Hồ sơ</Link></p>
+        <p className="crumb"><Link href="/account">← {t.a_profile}</Link></p>
         <div style={{ borderRadius: 20, background: "#EFF6FE", border: "1px solid #BCD9FB", padding: "24px 26px" }}>
-          <h1 className="bsx-h1" style={{ margin: 0 }}>Sản phẩm đã mua</h1>
-          <p className="muted" style={{ margin: "5px 0 0", fontSize: 14 }}>Danh sách sản phẩm đã mua của bạn</p>
+          <h1 className="bsx-h1" style={{ margin: 0 }}>{t.a_ord_title}</h1>
+          <p className="muted" style={{ margin: "5px 0 0", fontSize: 14 }}>{t.a_ord_subtitle}</p>
         </div>
         {sp.msg && <div className="form-ok">{sp.msg}</div>}
         {sp.err && <div className="form-err">{sp.err}</div>}
@@ -124,31 +135,31 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         <form className="bsx-card" method="get" style={{ marginTop: 18, padding: 22 }}>
           <div className="ord-filter">
             <div>
-              <label className="bsx-flabel" htmlFor="oq">Tìm kiếm</label>
-              <input id="oq" className="bsx-inp" name="q" defaultValue={q} placeholder="Mã đơn, tên sản phẩm" />
+              <label className="bsx-flabel" htmlFor="oq">{t.a_ord_search}</label>
+              <input id="oq" className="bsx-inp" name="q" defaultValue={q} placeholder={t.a_ord_search_ph} />
             </div>
             <div>
-              <label className="bsx-flabel" htmlFor="ost">Trạng thái</label>
+              <label className="bsx-flabel" htmlFor="ost">{t.a_ord_status}</label>
               <select id="ost" className="bsx-inp" name="status" defaultValue={status ?? ""}>
-                <option value="">Tất cả</option>
+                <option value="">{t.a_ord_all}</option>
                 {Object.entries(STATUS_VI).map(([k, v]) => (<option key={k} value={k}>{v}</option>))}
               </select>
             </div>
             <div>
-              <label className="bsx-flabel" htmlFor="ofr">Từ ngày</label>
+              <label className="bsx-flabel" htmlFor="ofr">{t.a_ord_from}</label>
               <input id="ofr" className="bsx-inp" type="date" name="from" defaultValue={from ?? ""} />
             </div>
             <div>
-              <label className="bsx-flabel" htmlFor="oto">Đến ngày</label>
+              <label className="bsx-flabel" htmlFor="oto">{t.a_ord_to}</label>
               <input id="oto" className="bsx-inp" type="date" name="to" defaultValue={to ?? ""} />
             </div>
           </div>
           {g && <input type="hidden" name="g" value={g} />}
-          <button className="btn btn-primary" type="submit" style={{ marginTop: 16, background: "linear-gradient(120deg,#0A45B4,#1FB6F2)", padding: "11px 30px" }}>Lọc</button>
-          {g && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>Đang lọc theo nhóm từ Hồ sơ: <b>{gObj?.label}</b>. <Link href="/account/orders" style={{ color: "#0B63E5", fontWeight: 600 }}>Xem tất cả</Link></p>}
+          <button className="btn btn-primary" type="submit" style={{ marginTop: 16, background: "linear-gradient(120deg,#0A45B4,#1FB6F2)", padding: "11px 30px" }}>{t.a_ord_filter}</button>
+          {g && <p className="muted" style={{ margin: "12px 0 0", fontSize: 13 }}>{t.a_ord_group_prefix} <b>{g ? GROUP_LABEL[g] ?? gObj?.label : ""}</b>. <Link href="/account/orders" style={{ color: "#0B63E5", fontWeight: 600 }}>{t.view_all}</Link></p>}
         </form>
 
-        <p className="muted" style={{ margin: "20px 0 12px", fontSize: 13.5 }}>{count} đơn hàng</p>
+        <p className="muted" style={{ margin: "20px 0 12px", fontSize: 13.5 }}>{t.a_ord_count.replace("{n}", String(count))}</p>
         {orders.length ? (
           <div style={{ display: "grid", gap: 14 }}>
             {orders.map((o) => {
@@ -156,9 +167,10 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
               const st = ST[o.status] ?? ST.PENDING;
               const fields = Object.entries((item?.fieldsJson as Record<string, string>) ?? {}).filter(([, v]) => v);
               const savings: Array<[string, string]> = [];
-              if (o.vipDiscountCents > 0) savings.push([`Giảm VIP ${o.vipTierName ?? ""}`.trim(), `−${fmtUSD(o.vipDiscountCents)}`]);
-              if (o.discountCents > 0) savings.push([`Mã giảm ${o.promoCode ?? ""}`.trim(), `−${fmtUSD(o.discountCents)}`]);
-              if (o.pointsUsed > 0) savings.push(["Điểm đã dùng", `${o.pointsUsed} điểm`]);
+              if (o.vipDiscountCents > 0) savings.push([`${t.a_ord_vip_discount} ${o.vipTierName ?? ""}`.trim(), `−${fmtUSD(o.vipDiscountCents)}`]);
+              if (o.userDiscountCents > 0) savings.push([t.a_ord_user_discount, `−${fmtUSD(o.userDiscountCents)}`]);
+              if (o.discountCents > 0) savings.push([`${t.a_ord_promo_discount} ${o.promoCode ?? ""}`.trim(), `−${fmtUSD(o.discountCents)}`]);
+              if (o.pointsUsed > 0) savings.push([t.a_ord_points_used, `${o.pointsUsed} ${t.points_unit}`]);
               const data: OrderCardData = {
                 code: o.code ?? `#${o.id}`,
                 statusLabel: STATUS_VI[o.status] ?? o.status,
@@ -168,36 +180,36 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
                 gameName: o.game.name,
                 pkgLine: item ? [item.package.name, item.package.region, item.package.method].filter(Boolean).join(" · ") : "",
                 qty: item?.qty ?? 1,
-                datetime: o.createdAt.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }),
+                datetime: o.createdAt.toLocaleString(loc, { hour: "2-digit", minute: "2-digit", second: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }),
                 fields: fields as Array<[string, string]>,
                 savings,
-                note: o.note,
+                note: publicOrderNote(o.note),
               };
               const reviewSlot = o.status === "DELIVERED" ? (
                 o.review ? (
                   <p style={{ margin: "6px 0 0", color: "#D97706", fontWeight: 700 }}>
                     {"★".repeat(o.review.stars)}<span style={{ color: "#CBD5E1" }}>{"★".repeat(5 - o.review.stars)}</span>
-                    <span className="muted" style={{ fontWeight: 500 }}>{o.review.pointsAwarded > 0 ? ` · +${o.review.pointsAwarded} điểm từ đánh giá này` : ""}</span>
+                    <span className="muted" style={{ fontWeight: 500 }}>{o.review.pointsAwarded > 0 ? t.a_ord_review_points.replace("{n}", String(o.review.pointsAwarded)) : ""}</span>
                   </p>
                 ) : (
-                  <RateForm orderId={o.id} perReview={pcfg.perReview} />
+                  <RateForm orderId={o.id} perReview={pcfg.perReview} t={t} />
                 )
               ) : undefined;
-              return <OrderCard key={o.id} data={data} reviewSlot={reviewSlot} />;
+              return <OrderCard key={o.id} data={data} reviewSlot={reviewSlot} t={t} />;
             })}
           </div>
         ) : (
           <div className="bsx-card" style={{ padding: "42px 20px", textAlign: "center" }}>
-            <p style={{ margin: "0 0 6px", fontWeight: 800, color: "#0F172A", fontSize: 16.5 }}>Không có đơn nào khớp bộ lọc</p>
-            <p className="muted" style={{ margin: 0, fontSize: 14 }}>Thử đổi từ khoá hoặc khoảng ngày. <Link href="/games" style={{ color: "#0B63E5", fontWeight: 700 }}>Xem game →</Link></p>
+            <p style={{ margin: "0 0 6px", fontWeight: 800, color: "#0F172A", fontSize: 16.5 }}>{t.a_ord_empty_title}</p>
+            <p className="muted" style={{ margin: 0, fontSize: 14 }}>{t.a_ord_empty_desc} <Link href="/games" style={{ color: "#0B63E5", fontWeight: 700 }}>{t.a_ord_browse_games}</Link></p>
           </div>
         )}
 
         {pages > 1 && (
           <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 22 }}>
-            {page > 1 && <Link className="btn btn-ghost btn-sm" href={qs({ page: String(page - 1) })}>← Trước</Link>}
-            <span className="btn btn-sm" style={{ pointerEvents: "none" }}>Trang {page}/{pages}</span>
-            {page < pages && <Link className="btn btn-ghost btn-sm" href={qs({ page: String(page + 1) })}>Sau →</Link>}
+            {page > 1 && <Link className="btn btn-ghost btn-sm" href={qs({ page: String(page - 1) })}>{t.a_ord_prev}</Link>}
+            <span className="btn btn-sm" style={{ pointerEvents: "none" }}>{t.a_ord_page.replace("{page}", String(page)).replace("{pages}", String(pages))}</span>
+            {page < pages && <Link className="btn btn-ghost btn-sm" href={qs({ page: String(page + 1) })}>{t.a_ord_next}</Link>}
           </div>
         )}
       </div>

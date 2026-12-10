@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
+import type { Dict } from "@/lib/i18n";
 
 export type OrderCardData = {
   code: string;
@@ -17,7 +18,7 @@ export type OrderCardData = {
   note?: string | null;
 };
 
-export default function OrderCard({ data, reviewSlot }: { data: OrderCardData; reviewSlot?: ReactNode }) {
+export default function OrderCard({ data, reviewSlot, t }: { data: OrderCardData; reviewSlot?: ReactNode; t: Dict }) {
   const [open, setOpen] = useState(false);
   return (
     <article className="bsx-card" style={{ padding: "18px 20px" }}>
@@ -25,7 +26,7 @@ export default function OrderCard({ data, reviewSlot }: { data: OrderCardData; r
         {data.code.startsWith("#") ? (
           <b style={{ fontSize: 15.5, color: "#0F172A", letterSpacing: ".01em" }}>{data.code}</b>
         ) : (
-          <Link href={`/account/orders/${data.code}`} title="Theo dõi tiến trình đơn hàng" style={{ fontSize: 15.5, color: "#0B63E5", letterSpacing: ".01em", fontWeight: 700 }}>{data.code}</Link>
+          <Link href={`/account/orders/${data.code}`} title={t.a_oc_track_title} style={{ fontSize: 15.5, color: "#0B63E5", letterSpacing: ".01em", fontWeight: 700 }}>{data.code}</Link>
         )}
         <span style={{ borderRadius: 999, padding: "4px 12px", fontSize: 12.5, fontWeight: 700, ...data.statusStyle }}>{data.statusLabel}</span>
       </div>
@@ -40,14 +41,14 @@ export default function OrderCard({ data, reviewSlot }: { data: OrderCardData; r
         <div style={{ minWidth: 0 }}>
           <b style={{ fontSize: 16, color: "#0F172A", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{data.gameName}</b>
           <div className="muted" style={{ fontSize: 13.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{data.pkgLine}</div>
-          <div className="muted" style={{ fontSize: 13.5 }}>Số lượng: {data.qty}</div>
+          <div className="muted" style={{ fontSize: 13.5 }}>{t.a_oc_qty}: {data.qty}</div>
         </div>
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 14, gap: 10 }}>
         <span className="muted" style={{ fontSize: 13.5 }}>{data.datetime}</span>
         <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open}
           style={{ background: "#0F172A", color: "#fff", border: "none", borderRadius: 10, padding: "9px 20px", fontWeight: 700, fontSize: 14, cursor: "pointer", fontFamily: "inherit" }}>
-          {open ? "Thu gọn" : "Chi tiết"}
+          {open ? t.a_oc_collapse : t.a_oc_detail}
         </button>
       </div>
       {open && (
@@ -64,7 +65,7 @@ export default function OrderCard({ data, reviewSlot }: { data: OrderCardData; r
               <b style={{ color: "#0B63E5" }}>{v}</b>
             </div>
           ))}
-          {data.note && <p className="muted" style={{ margin: "4px 0 0" }}>Ghi chú: {data.note}</p>}
+          {data.note && <p className="muted" style={{ margin: "4px 0 0" }}>{t.a_oc_note}: {data.note}</p>}
           {reviewSlot}
         </div>
       )}

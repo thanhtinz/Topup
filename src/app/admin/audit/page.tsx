@@ -1,14 +1,19 @@
 import { prisma } from "@/lib/db";
-import { Top } from "../ui";
+import { Top, Pager, ADMIN_PER, pageNum } from "../ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminAudit() {
+export default async function AdminAudit({ searchParams }: { searchParams: Promise<{ page?: string }> }) {
+  const { page } = await searchParams;
+  const total = await prisma.auditLog.count();
+  const { page: pg, pages } = pageNum(page, total);
   const logs = await prisma.auditLog.findMany({
     include: { user: true },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
   });
+  const pageHref = (n: number) => (n > 1 ? `/admin/audit?page=${n}` : "/admin/audit");
   return (
     <div>
       <Top title="Nhật ký hoạt động" />
@@ -23,6 +28,7 @@ export default async function AdminAudit() {
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

@@ -2,10 +2,15 @@
 import { useRef, useState } from "react";
 
 const MODES = [
+  { v: "AUTO", label: "Tự động — giá rẻ nhất trước" },
   { v: "ERIS", label: "Ưu tiên Eris" },
+  { v: "ARCADEZY", label: "Ưu tiên Arcadezy" },
   { v: "FZR", label: "Ưu tiên FZR" },
+  { v: "RECHARGEGAME", label: "Ưu tiên RechargeGame" },
   { v: "ERIS_ONLY", label: "Chỉ Eris" },
+  { v: "ARCADEZY_ONLY", label: "Chỉ Arcadezy" },
   { v: "FZR_ONLY", label: "Chỉ FZR" },
+  { v: "RECHARGEGAME_ONLY", label: "Chỉ RechargeGame" },
 ];
 
 export default function PrioritySelect({ gameId, initial, style }: { gameId: number; initial: string; style?: React.CSSProperties }) {

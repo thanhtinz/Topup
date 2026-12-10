@@ -1,0 +1,12 @@
+import { assertTestDb } from "./guard";
+import { safeNextPath } from "@/lib/auth";
+assertTestDb();
+let pass = 0, fail = 0;
+const ok = (n: string, c: boolean) => { if (c) { pass++; console.log("PASS", n); } else { fail++; console.log("FAIL", n); } };
+ok("path nội bộ giữ nguyên", safeNextPath("/game/abc") === "/game/abc");
+ok("//evil.com bị chặn", safeNextPath("//evil.com", "/") === "/");
+ok("/\\evil.com bị chặn", safeNextPath("/\\evil.com", "/") === "/");
+ok("URL tuyệt đối bị chặn", safeNextPath("https://evil.com", "/") === "/");
+ok("rỗng -> fallback", safeNextPath("", "/account") === "/account");
+console.log(`\nKẾT QUẢ: ${pass} PASS, ${fail} FAIL`);
+if (fail) process.exit(1);

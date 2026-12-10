@@ -1,5 +1,7 @@
-import { PrismaClient } from "@prisma/client";
-const prisma = new PrismaClient();
+import "dotenv/config";
+import { PrismaClient } from "@/generated/prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
 const G: Record<string, { text: string; image: string }[]> = {
   "free-fire": [
     { text: "Mở Free Fire và đăng nhập tài khoản của bạn.", image: "/covers/freefire.png" },

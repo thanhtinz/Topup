@@ -3,17 +3,20 @@ import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { getSettings } from "@/lib/settings";
 import { pointsConfig, userTier, ensureMonthlyCoupon } from "@/lib/points";
+import { getPrefs } from "@/lib/prefs";
+import { dict } from "@/lib/i18n";
+import { pPart, type PDict } from "@/lib/i18n-parts/p";
 import CopyBtn from "@/components/CopyBtn";
 
 export const dynamic = "force-dynamic";
 
-function remaining(expiresAt: Date, now: Date) {
+function remaining(expiresAt: Date, now: Date, t: PDict) {
   const ms = expiresAt.getTime() - now.getTime();
   const days = Math.floor(ms / 86400000);
-  if (days >= 1) return `Còn ${days} ngày`;
+  if (days >= 1) return t.p_dis_days_left.replace("{n}", String(days));
   const hours = Math.floor(ms / 3600000);
-  if (hours >= 1) return `Còn ${hours} giờ`;
-  return `Còn ${Math.max(1, Math.floor(ms / 60000))} phút`;
+  if (hours >= 1) return t.p_dis_hours_left.replace("{n}", String(hours));
+  return t.p_dis_minutes_left.replace("{n}", String(Math.max(1, Math.floor(ms / 60000))));
 }
 
 const ticketSvg = (size: number) => (
@@ -22,10 +25,13 @@ const ticketSvg = (size: number) => (
 
 export default async function DiscountsPage() {
   const user = await getCurrentUser();
+  const prefs = await getPrefs();
+  const t = { ...dict(prefs.lang), ...pPart(prefs.lang) };
+  const locale = prefs.lang === "en" ? "en-US" : "vi-VN";
   const s = await getSettings();
   const now = new Date();
   const all = s.module_discount === "1"
-    ? await prisma.discountCode.findMany({ where: { active: true, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { percent: "desc" }] })
+    ? await prisma.discountCode.findMany({ where: { active: true, OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] }, orderBy: [{ expiresAt: { sort: "asc", nulls: "last" } }, { percent: "desc" }], take: 30 })
     : [];
   const publicCodes = all.filter((c) => !c.code.startsWith("VIP") && (!c.maxUses || c.usedCount < c.maxUses));
   let myCoupon: string | null = null;
@@ -45,28 +51,28 @@ export default async function DiscountsPage() {
       <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
         <div>
           <div style={{ fontSize: 26, fontWeight: 900, lineHeight: 1, color: "#E11D48" }}>-{percent}%</div>
-          <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em", color: "#94A3B8" }}>Giảm giá{mine ? " · Mã VIP tháng của bạn" : ""}</div>
+          <div style={{ marginTop: 8, fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: ".04em", color: "#94A3B8" }}>{t.p_dis_label}{mine ? t.p_dis_vip_suffix : ""}</div>
         </div>
         <span style={{ width: 40, height: 40, flex: "none", borderRadius: 12, background: "#EAF3FE", color: "#0B63E5", display: "flex", alignItems: "center", justifyContent: "center" }}>{ticketSvg(20)}</span>
       </div>
       <div style={{ marginTop: 16, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, border: "1px dashed #8FC3F8", background: "#EAF3FE", borderRadius: 8, padding: "6px 6px 6px 12px" }}>
         <span style={{ fontFamily: "ui-monospace,monospace", fontSize: 14, fontWeight: 700, letterSpacing: ".03em", color: "#0A45B4" }}>{code}</span>
-        <CopyBtn text={code} label="Chép mã" />
+        <CopyBtn text={code} t={t} />
       </div>
       <dl style={{ margin: "16px 0 0", borderTop: "1px dashed #E2E8F0", paddingTop: 14, display: "grid", gap: 8, fontSize: 14 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-          <dt style={{ color: "#64748B" }}>Áp dụng cho</dt>
-          <dd style={{ margin: 0, fontWeight: 600, color: "#1E293B" }}>Tất cả đơn nạp</dd>
+          <dt style={{ color: "#64748B" }}>{t.p_dis_applies}</dt>
+          <dd style={{ margin: 0, fontWeight: 600, color: "#1E293B" }}>{t.p_dis_all_orders}</dd>
         </div>
         {expiresAt && (
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-            <dt style={{ color: "#64748B" }}>Thời hạn</dt>
-            <dd style={{ margin: 0, fontWeight: 600, color: "#1E293B" }}>{expiresAt.toLocaleDateString("vi-VN")}</dd>
+            <dt style={{ color: "#64748B" }}>{t.p_dis_expiry}</dt>
+            <dd style={{ margin: 0, fontWeight: 600, color: "#1E293B" }}>{expiresAt.toLocaleDateString(locale)}</dd>
           </div>
         )}
         {remainingUses !== null && (
           <div style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
-            <dt style={{ color: "#64748B" }}>Lượt dùng còn lại</dt>
+            <dt style={{ color: "#64748B" }}>{t.p_dis_uses_left}</dt>
             <dd style={{ margin: 0, fontWeight: 600, color: "#1E293B" }}>{remainingUses}</dd>
           </div>
         )}
@@ -75,7 +81,7 @@ export default async function DiscountsPage() {
         <div style={{ marginTop: "auto", paddingTop: 16 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6, background: "#FFF1F2", color: "#E11D48", fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "5px 11px" }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-            {remaining(expiresAt, now)}
+            {remaining(expiresAt, now, t)}
           </span>
         </div>
       )}
@@ -90,8 +96,8 @@ export default async function DiscountsPage() {
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 5L5 19" /><circle cx="6.5" cy="6.5" r="2.5" /><circle cx="17.5" cy="17.5" r="2.5" /></svg>
           </span>
           <div>
-            <h1>Ưu đãi</h1>
-            <p>Các mã giảm giá đang áp dụng cho mọi khách hàng.</p>
+            <h1>{t.p_dis_title}</h1>
+            <p>{t.p_dis_sub}</p>
           </div>
         </div>
 
@@ -99,7 +105,7 @@ export default async function DiscountsPage() {
           <div className="bsx-card" style={{ marginTop: 30, padding: "40px 20px", textAlign: "center" }}>
             <span style={{ margin: "0 auto", width: 56, height: 56, borderRadius: 16, background: "#F1F5F9", color: "#94A3B8", display: "flex", alignItems: "center", justifyContent: "center" }}>{ticketSvg(28)}</span>
             <p style={{ marginTop: 16, fontSize: 15, fontWeight: 500, color: "#475569" }}>
-              Hiện chưa có mã ưu đãi nào đang công khai.{user ? " Lên hạng VIP để nhận mã riêng mỗi tháng ở Câu lạc bộ." : <> <Link href="/?auth=login" style={{ color: "#0B63E5", fontWeight: 700 }}>Đăng nhập</Link> để xem mã dành riêng cho bạn.</>}
+              {t.p_dis_empty}{user ? t.p_dis_empty_vip : <> <Link href="/?auth=login" style={{ color: "#0B63E5", fontWeight: 700 }}>{t.login}</Link>{t.p_dis_empty_login_suffix}</>}
             </p>
           </div>
         ) : (
