@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { audit } from "@/lib/settings";
+import { SOURCE_CODES } from "@/lib/visibility";
 
-const PRIORITIES = ["ERIS", "FZR", "ERIS_ONLY", "FZR_ONLY"];
+const PRIORITIES = ["AUTO", ...SOURCE_CODES, ...SOURCE_CODES.map((c) => `${c}_ONLY`)];
 
 export async function POST(req: Request) {
   const me = await getCurrentUser();
-  if (!me || (me.role !== "ADMIN" && me.role !== "STAFF")) {
+  // Đổi ưu tiên nguồn là thao tác cấu hình: chỉ ADMIN (owner), khớp
+  // requireOwner của setGamePriorityAction — STAFF không qua được cửa này
+  // (audit P2-10).
+  if (!me || me.role !== "ADMIN") {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const body = (await req.json().catch(() => null)) as { gameId?: number; priority?: string; kind?: string } | null;

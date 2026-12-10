@@ -8,9 +8,7 @@ const MODULES = [
   ["module_banner", "Banner trang chủ", "Dải banner game bán chạy ở đầu trang chủ — tự cập nhật theo doanh số, kèm khoảng giá gói."],
   ["module_discount", "Mã giảm giá", "Cho phép khách áp mã giảm khi mua gói."],
   ["module_steam", "Steam Top-Up", "Card nạp Steam ghim đầu trang chủ + trang dịch vụ, trang nạp riêng theo số tiền tự do — giá và giới hạn chỉnh ở trang Steam Top-Up."],
-  ["module_steamgift", "Steam Gift", "Card tặng game Steam ghim ngay sau Steam Top-Up, trang chọn game + phiên bản + khu vực lấy giá thật từ FZR — markup và đồng bộ danh mục ở trang Steam Gift."],
-  ["module_telegram", "Telegram", "Card Telegram ghim ngay sau Steam Gift, trang bán Sao + Premium qua FZR chia 2 tab — markup riêng từng tab ở trang Telegram."],
-  ["module_creator", "Partnership & Affiliate", "Hệ thống hợp tác Partnership; module Affiliate: link giới thiệu, hoa hồng theo cấp, rút tiền (quản lý ở Admin → Partnership → Affiliate)."],
+  ["module_telegram", "Telegram", "Card Telegram ghim ngay sau Steam Top-Up, trang bán Sao + Premium qua FZR chia 2 tab — markup riêng từng tab ở trang Telegram."],
   ["support_widget_enabled", "Widget liên hệ nổi", "Các bong bóng kênh liên hệ (Zalo / Telegram / Facebook / Hotline…) ở góc trang — danh sách kênh quản lý ở trang Widget liên hệ."],
 ] as const;
 

@@ -1,6 +1,5 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/db";
-import { TYPE_SLUGS } from "@/lib/partnership";
 
 const BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bntgame.com";
 
@@ -13,8 +12,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${BASE}/games`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
     { url: `${BASE}/flash-sale`, lastModified: now, changeFrequency: "daily", priority: 0.7 },
     { url: `${BASE}/blog`, lastModified: now, changeFrequency: "daily", priority: 0.7 },
-    { url: `${BASE}/partnership`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    { url: `${BASE}/creators`, lastModified: now, changeFrequency: "weekly", priority: 0.6 },
     { url: `${BASE}/api-docs`, lastModified: now, changeFrequency: "monthly", priority: 0.5 },
     { url: `${BASE}/status`, lastModified: now, changeFrequency: "daily", priority: 0.4 },
     { url: `${BASE}/terms`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
@@ -36,11 +33,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     changeFrequency: "weekly",
     priority: 0.6,
   }));
-  const typeUrls: MetadataRoute.Sitemap = Object.values(TYPE_SLUGS).map((slug) => ({
-    url: `${BASE}/partnership/${slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.5,
-  }));
-  return [...statics, ...gameUrls, ...postUrls, ...typeUrls];
+  return [...statics, ...gameUrls, ...postUrls];
 }

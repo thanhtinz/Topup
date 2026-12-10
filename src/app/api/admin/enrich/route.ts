@@ -4,7 +4,7 @@ import { readEnrichState, runEnrichment } from "@/lib/enrich";
 
 export async function GET() {
   const me = await getCurrentUser();
-  if (!me || (me.role !== "ADMIN" && me.role !== "STAFF")) {
+  if (!me || me.role !== "ADMIN") { // Chỉ ADMIN: STAFF không kích làm giàu dữ liệu (audit P3-14)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   return NextResponse.json(await readEnrichState());
@@ -12,7 +12,7 @@ export async function GET() {
 
 export async function POST() {
   const me = await getCurrentUser();
-  if (!me || (me.role !== "ADMIN" && me.role !== "STAFF")) {
+  if (!me || me.role !== "ADMIN") { // Chỉ ADMIN: STAFF không kích làm giàu dữ liệu (audit P3-14)
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   void runEnrichment();

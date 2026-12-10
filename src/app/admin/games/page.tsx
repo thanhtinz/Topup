@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
-import { Top, Msg } from "../ui";
+import { Top, Msg, Pager, ADMIN_PER, pageNum } from "../ui";
 import { toggleGameAction } from "../actions";
 import ToggleSwitch from "../ToggleSwitch";
 import { dualSource } from "@/lib/visibility";
@@ -12,15 +12,27 @@ import SyncButton from "../providers/SyncButton";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminGames({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; q?: string }> }) {
-  const { msg, err, q } = await searchParams;
+export default async function AdminGames({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; q?: string; page?: string }> }) {
+  const { msg, err, q, page } = await searchParams;
   const enrichState = await readEnrichState();
   const allSync = await readSyncState("ALL");
+  const where = q ? { name: { contains: q, mode: "insensitive" as const } } : {};
+  const total = await prisma.game.count({ where });
+  const { page: pg, pages } = pageNum(page, total);
   const games = await prisma.game.findMany({
-    where: q ? { name: { contains: q, mode: "insensitive" } } : {},
+    where,
     include: { packages: { orderBy: { priceCents: "asc" } } },
     orderBy: { soldCount: "desc" },
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
   });
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (n > 1) p.set("page", String(n));
+    const qs = p.toString();
+    return "/admin/games" + (qs ? `?${qs}` : "");
+  };
   return (
     <div>
       <Top title="Quản lý game">
@@ -53,9 +65,6 @@ export default async function AdminGames({ searchParams }: { searchParams: Promi
                 <td>{g.soldCount}</td>
                 <td>
                   <span className={`badge ${g.active ? "green" : "gray"}`}>{g.active ? "Đang bán" : "Đã tắt"}</span>
-                  {g.active && !g.compareApproved && dualSource(g.packages.filter((p) => p.active).map((p) => p.provider)) && (
-                    <span className="badge amber" style={{ marginLeft: 6 }}>Chờ duyệt so sánh · Đang ẩn</span>
-                  )}
                 </td>
                 <td>
                   <ToggleSwitch action={toggleGameAction} name="id" value={String(g.id)} checked={g.active} label={g.active ? "Tắt game" : "Bật game"} />
@@ -69,6 +78,7 @@ export default async function AdminGames({ searchParams }: { searchParams: Promi
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

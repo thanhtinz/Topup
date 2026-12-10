@@ -17,7 +17,7 @@ export default async function AdminLoginPage({ searchParams }: { searchParams: P
   if (user && (user.role === "ADMIN" || user.role === "STAFF")) redirect("/admin");
   const s = await getSettings().catch(() => ({ site_name: "BNT Game" } as Record<string, string>));
   return (
-    <main style={{ minHeight: "100vh", background: "linear-gradient(160deg,#ECFDF5 0%,#F6F8FA 55%)", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", boxSizing: "border-box" }}>
+    <main style={{ minHeight: "100dvh", background: "linear-gradient(160deg,#ECFDF5 0%,#F6F8FA 55%)", display: "flex", alignItems: "center", justifyContent: "center", padding: "32px 16px", boxSizing: "border-box" }}>
       <div style={{ width: "100%", maxWidth: 400, background: "#fff", border: "1px solid #E4E9F0", borderRadius: 20, padding: "30px 28px", boxShadow: "0 18px 50px rgba(16,24,40,.08)", boxSizing: "border-box" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
           <span style={{ width: 38, height: 38, borderRadius: 11, background: "#059669", color: "#fff", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 19 }}>{(s.site_name || "B").charAt(0).toUpperCase()}</span>

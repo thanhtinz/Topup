@@ -1,8 +1,9 @@
 "use client";
 import { useState, useTransition } from "react";
 import { toggleWishlistAction } from "@/app/(site)/account/engage-actions";
+import type { Dict } from "@/lib/i18n";
 
-export default function WishlistBtn({ gameId, initial, loggedIn }: { gameId: number; initial: boolean; loggedIn: boolean }) {
+export default function WishlistBtn({ gameId, initial, loggedIn, t }: { gameId: number; initial: boolean; loggedIn: boolean; t: Dict }) {
   const [wished, setWished] = useState(initial);
   const [pending, start] = useTransition();
   const heart = (filled: boolean) => (
@@ -10,9 +11,9 @@ export default function WishlistBtn({ gameId, initial, loggedIn }: { gameId: num
   );
   if (!loggedIn) {
     return (
-      <a className="wish-btn" href="/login" aria-label="Đăng nhập để thêm yêu thích">
+      <a className="wish-btn" href="/login" aria-label={t.x_wish_login}>
         {heart(false)}
-        <span className="wish-label">Yêu thích</span>
+        <span className="wish-label">{t.x_wish}</span>
       </a>
     );
   }
@@ -22,11 +23,11 @@ export default function WishlistBtn({ gameId, initial, loggedIn }: { gameId: num
       className={`wish-btn ${wished ? "on" : ""}`}
       disabled={pending}
       aria-pressed={wished}
-      aria-label={wished ? "Bỏ yêu thích game này" : "Thêm game vào yêu thích"}
+      aria-label={wished ? t.x_wish_remove : t.x_wish_add}
       onClick={() => start(async () => { const r = await toggleWishlistAction({ gameId }); if (r.ok) setWished(r.wished); })}
     >
       {heart(wished)}
-      <span className="wish-label">{wished ? "Đã yêu thích" : "Yêu thích"}</span>
+      <span className="wish-label">{wished ? t.x_wished : t.x_wish}</span>
     </button>
   );
 }

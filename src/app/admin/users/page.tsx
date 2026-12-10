@@ -1,17 +1,28 @@
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
-import { Top, Msg } from "../ui";
+import { Top, Msg, Pager, ADMIN_PER, pageNum } from "../ui";
 import { adjustBalanceAction, toggleUserAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminUsers({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; q?: string }> }) {
-  const { msg, err, q } = await searchParams;
+export default async function AdminUsers({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; q?: string; page?: string }> }) {
+  const { msg, err, q, page } = await searchParams;
+  const where = q ? { OR: [{ email: { contains: q, mode: "insensitive" as const } }, { name: { contains: q, mode: "insensitive" as const } }] } : {};
+  const total = await prisma.user.count({ where });
+  const { page: pg, pages } = pageNum(page, total);
   const users = await prisma.user.findMany({
-    where: q ? { OR: [{ email: { contains: q, mode: "insensitive" } }, { name: { contains: q, mode: "insensitive" } }] } : {},
+    where,
     orderBy: { createdAt: "desc" },
-    take: 100,
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
   });
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams();
+    if (q) p.set("q", q);
+    if (n > 1) p.set("page", String(n));
+    const qs = p.toString();
+    return "/admin/users" + (qs ? `?${qs}` : "");
+  };
   return (
     <div>
       <Top title="Khách hàng & ví" />
@@ -60,6 +71,7 @@ export default async function AdminUsers({ searchParams }: { searchParams: Promi
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
       <p className="muted" style={{ marginTop: 12 }}>Nút Cộng/Trừ gửi kind rõ ràng theo từng nút; kind lạ hoặc trống bị chặn ở máy chủ, không mặc định cộng.</p>
     </div>
   );

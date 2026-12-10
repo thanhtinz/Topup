@@ -28,7 +28,9 @@ export default async function AdminSepay({ searchParams }: { searchParams: Promi
             <div className="field"><label>Số tài khoản</label><input name="sepay_account_number" defaultValue={s.sepay_account_number} /></div>
             <div className="field"><label>Chủ tài khoản</label><input name="sepay_account_name" defaultValue={s.sepay_account_name} /></div>
             <div className="field"><label>Khoá webhook (API Key của SePay)</label><input name="sepay_secret" type="password" autoComplete="new-password" placeholder={secretHint(s.sepay_secret)} /></div>
+            <div className="field"><label>Mẫu nội dung chuyển khoản</label><input name="sepay_content_template" defaultValue={s.sepay_content_template} placeholder="{code}" /></div>
           </div>
+          <p className="muted" style={{ marginTop: 10 }}>Nội dung khách phải ghi khi chuyển khoản — biến {"{code}"} là mã lệnh (bắt buộc có trong mẫu), {"{site}"} là tên website. Ví dụ mẫu "NAP {"{code}"}" thì khách chuyển đúng "NAP NT100001". Hệ thống tự tìm mã lệnh trong nội dung để cộng ví.</p>
           <GatewayActions />
         </div>
       </form>

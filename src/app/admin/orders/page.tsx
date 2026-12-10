@@ -1,22 +1,34 @@
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
-import { Top, Msg } from "../ui";
+import { Top, Msg, Pager, ADMIN_PER, pageNum } from "../ui";
 import { setOrderStatusAction, refundOrderAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 const STATUSES = ["PENDING", "PROCESSING", "PARTIAL", "DELIVERED", "FAILED", "REFUNDED", "CANCELLED"];
 
-export default async function AdminOrders({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; status?: string; q?: string }> }) {
-  const { msg, err, status, q } = await searchParams;
+export default async function AdminOrders({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; status?: string; q?: string; page?: string }> }) {
+  const { msg, err, status, q, page } = await searchParams;
+  const where = {
+    ...(status ? { status: status as never } : {}),
+    ...(q ? { OR: [{ code: { contains: q, mode: "insensitive" as const } }, { user: { email: { contains: q, mode: "insensitive" as const } } }, { game: { name: { contains: q, mode: "insensitive" as const } } }] } : {}),
+  };
+  const total = await prisma.order.count({ where });
+  const { page: pg, pages } = pageNum(page, total);
   const orders = await prisma.order.findMany({
-    where: {
-      ...(status ? { status: status as never } : {}),
-      ...(q ? { OR: [{ code: { contains: q, mode: "insensitive" as const } }, { user: { email: { contains: q, mode: "insensitive" as const } } }, { game: { name: { contains: q, mode: "insensitive" as const } } }] } : {}),
-    },
+    where,
     include: { game: true, user: true, items: { include: { package: true } } },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
   });
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams();
+    if (status) p.set("status", status);
+    if (q) p.set("q", q);
+    if (n > 1) p.set("page", String(n));
+    const qs = p.toString();
+    return "/admin/orders" + (qs ? `?${qs}` : "");
+  };
   return (
     <div>
       <Top title="Đơn nạp" />
@@ -64,6 +76,7 @@ export default async function AdminOrders({ searchParams }: { searchParams: Prom
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

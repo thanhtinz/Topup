@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/db";
-import { getSepayConfig, extractDepositCode, claimAndCredit } from "@/lib/gateways";
+import { getSepayConfig, extractDepositCodeConfigured, claimAndCredit, creditNoteFor } from "@/lib/gateways";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +27,7 @@ export async function POST(req: NextRequest) {
   if (!txId) return NextResponse.json({ success: true, skipped: "missing tx id" });
   if (!cfg.enabled) return NextResponse.json({ success: true, skipped: "sepay disabled" });
 
-  const code = extractDepositCode(content);
+  const code = await extractDepositCodeConfigured(content);
   if (!code) return NextResponse.json({ success: true, skipped: "code not found" });
   const dep = await prisma.depositRequest.findUnique({ where: { code } });
   if (!dep || dep.method !== "SEPAY") return NextResponse.json({ success: true, skipped: "deposit not found" });
@@ -39,7 +39,7 @@ export async function POST(req: NextRequest) {
   try {
     const credited = await prisma.$transaction(async (tx) => {
       await tx.webhookReceipt.create({ data: { ref: `sepay:${txId}` } });
-      return claimAndCredit(tx, dep.id, dep.amountCents, "Nạp chuyển khoản qua SePay");
+      return claimAndCredit(tx, dep.id, dep.amountCents, await creditNoteFor("SEPAY", dep.code));
     });
     return NextResponse.json({ success: true, credited, deposit: dep.code });
   } catch (e) {

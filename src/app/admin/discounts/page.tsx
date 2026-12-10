@@ -1,12 +1,15 @@
 import { prisma } from "@/lib/db";
-import { Top, Msg } from "../ui";
+import { Top, Msg, Pager, ADMIN_PER, pageNum } from "../ui";
 import { createDiscountAction, toggleDiscountAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminDiscounts({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const { msg, err } = await searchParams;
-  const codes = await prisma.discountCode.findMany({ orderBy: { createdAt: "desc" } });
+export default async function AdminDiscounts({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; page?: string }> }) {
+  const { msg, err, page } = await searchParams;
+  const total = await prisma.discountCode.count();
+  const { page: pg, pages } = pageNum(page, total);
+  const codes = await prisma.discountCode.findMany({ orderBy: { createdAt: "desc" }, skip: (pg - 1) * ADMIN_PER, take: ADMIN_PER });
+  const pageHref = (n: number) => (n > 1 ? `/admin/discounts?page=${n}` : "/admin/discounts");
   return (
     <div>
       <Top title="Mã giảm giá" />
@@ -39,6 +42,7 @@ export default async function AdminDiscounts({ searchParams }: { searchParams: P
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

@@ -26,6 +26,11 @@ export async function GET(_req: Request, { params }: { params: Promise<{ path: s
       headers: {
         "Content-Type": type,
         "Cache-Control": "public, max-age=31536000, immutable",
+        // File người dùng tải lên (đặc biệt SVG) khi mở trực tiếp phải bị
+        // nhốt trong sandbox không script, không cùng origin (audit P3-18).
+        // Nhúng qua thẻ <img> không bị ảnh hưởng.
+        "Content-Security-Policy": "default-src 'none'; sandbox",
+        "X-Content-Type-Options": "nosniff",
       },
     });
   } catch {

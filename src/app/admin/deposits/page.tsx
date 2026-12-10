@@ -1,17 +1,21 @@
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
-import { Top, Msg } from "../ui";
+import { Top, Msg, Pager, ADMIN_PER, pageNum } from "../ui";
 import { decideDepositAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminDeposits({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string }> }) {
-  const { msg, err } = await searchParams;
+export default async function AdminDeposits({ searchParams }: { searchParams: Promise<{ msg?: string; err?: string; page?: string }> }) {
+  const { msg, err, page } = await searchParams;
+  const total = await prisma.depositRequest.count();
+  const { page: pg, pages } = pageNum(page, total);
   const deposits = await prisma.depositRequest.findMany({
     include: { user: true },
     orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-    take: 100,
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
   });
+  const pageHref = (n: number) => (n > 1 ? `/admin/deposits?page=${n}` : "/admin/deposits");
   return (
     <div>
       <Top title="Duyệt nạp tiền" />
@@ -50,6 +54,7 @@ export default async function AdminDeposits({ searchParams }: { searchParams: Pr
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </div>
   );
 }

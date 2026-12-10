@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import type { Dict } from "@/lib/i18n";
 
 type Banner = { gameSlug: string; gameName: string; image: string; icon?: string; priceLabel?: string };
 
-export default function BannerCarousel({ banners }: { banners: Banner[] }) {
+export default function BannerCarousel({ banners, t }: { banners: Banner[]; t: Dict }) {
   const [idx, setIdx] = useState(0);
   useEffect(() => {
     if (banners.length < 2) return;
@@ -14,7 +15,7 @@ export default function BannerCarousel({ banners }: { banners: Banner[] }) {
   if (!banners.length) return null;
   const b = banners[idx % banners.length];
   return (
-    <section className="banner-sec" aria-label="Giới thiệu">
+    <section className="banner-sec" aria-label={t.x_featured}>
       <div className="container">
         <Link className="banner" href={`/game/${b.gameSlug}`} aria-label={b.gameName}>
           <img className="banner-bg" src={b.image} alt={b.gameName} referrerPolicy="no-referrer" />

@@ -39,7 +39,7 @@ export default async function PointsAdminPage({ searchParams }: { searchParams: 
         ...(query ? { OR: [{ email: { contains: query, mode: "insensitive" } }, { name: { contains: query, mode: "insensitive" } }] } : {}),
       },
       orderBy: { points: "desc" },
-      take: 50,
+      take: 30,
       select: { id: true, name: true, email: true, points: true, pointsTotalEarned: true },
     }),
     prisma.pointTxn.findMany({ orderBy: { createdAt: "desc" }, take: 25, include: { user: { select: { email: true } } } }),

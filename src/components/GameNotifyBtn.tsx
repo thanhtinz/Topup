@@ -1,8 +1,9 @@
 "use client";
 import { useState, useTransition } from "react";
 import { toggleGameNotifyAction } from "@/app/(site)/account/engage-actions";
+import type { Dict } from "@/lib/i18n";
 
-export default function GameNotifyBtn({ gameId, initial, loggedIn }: { gameId: number; initial: boolean; loggedIn: boolean }) {
+export default function GameNotifyBtn({ gameId, initial, loggedIn, t }: { gameId: number; initial: boolean; loggedIn: boolean; t: Dict }) {
   const [subbed, setSubbed] = useState(initial);
   const [pending, start] = useTransition();
   const bell = (filled: boolean) => (
@@ -10,9 +11,9 @@ export default function GameNotifyBtn({ gameId, initial, loggedIn }: { gameId: n
   );
   if (!loggedIn) {
     return (
-      <a className="wish-btn" href="/login" aria-label="Đăng nhập để nhận thông báo game này">
+      <a className="wish-btn" href="/login" aria-label={t.x_notify_login}>
         {bell(false)}
-        <span className="wish-label">Nhận thông báo</span>
+        <span className="wish-label">{t.x_notify}</span>
       </a>
     );
   }
@@ -22,12 +23,12 @@ export default function GameNotifyBtn({ gameId, initial, loggedIn }: { gameId: n
       className={`wish-btn ${subbed ? "on" : ""}`}
       disabled={pending}
       aria-pressed={subbed}
-      aria-label={subbed ? "Tắt nhận thông báo game này" : "Nhận thông báo khi game này giảm giá"}
-      title="Nhận thông báo khi bất kỳ gói nào của game giảm giá"
+      aria-label={subbed ? t.x_notify_off : t.x_notify_on_aria}
+      title={t.x_notify_title}
       onClick={() => start(async () => { const r = await toggleGameNotifyAction({ gameId }); if (r.ok) setSubbed(r.subbed); })}
     >
       {bell(subbed)}
-      <span className="wish-label">{subbed ? "Đã bật thông báo" : "Nhận thông báo"}</span>
+      <span className="wish-label">{subbed ? t.x_notify_on : t.x_notify}</span>
     </button>
   );
 }

@@ -11,7 +11,7 @@ export type GameCardData = {
 export default function GameCard({ game, lang, t }: { game: GameCardData; cur: Cur; lang: string; t: Dict }) {
   return (
     <Link className="card" href={`/game/${game.slug}`}>
-      <div className="card-media">{game.cover ? <img src={game.cover} alt={game.name} referrerPolicy="no-referrer" /> : <span className="cover-fallback" aria-hidden>{game.name.trim().charAt(0).toUpperCase() || "?"}</span>}</div>
+      <div className="card-media">{game.cover ? <img src={game.cover} alt={game.name} loading="lazy" decoding="async" referrerPolicy="no-referrer" /> : <span className="cover-fallback" aria-hidden>{game.name.trim().charAt(0).toUpperCase() || "?"}</span>}</div>
       <div className="card-body">
         <h3 className="card-name">{game.name}</h3>
         <p className="card-meta">

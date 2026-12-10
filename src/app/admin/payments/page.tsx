@@ -32,6 +32,13 @@ export default async function AdminPayments({ searchParams }: { searchParams: Pr
       enabled: s.pay_bntpay_enabled === "1",
       configured: Boolean(openSecret(s.bntpay_api_key)),
     },
+    {
+      href: "/admin/payments/paymegate",
+      name: "PayMeGate — thẻ quốc tế & crypto",
+      desc: "Khách trả Visa / Mastercard / ví điện tử / crypto qua PayMeGate, webhook tự cộng ví.",
+      enabled: s.pay_paymegate_enabled === "1",
+      configured: Boolean(openSecret(s.paymegate_api_key)) && Boolean(openSecret(s.paymegate_webhook_secret)),
+    },
   ];
   return (
     <div>
@@ -51,6 +58,25 @@ export default async function AdminPayments({ searchParams }: { searchParams: Pr
           </div>
         ))}
       </div>
+
+      <form action={saveSettingsAction}>
+        <input type="hidden" name="_path" value="/admin/payments" />
+        <div className="admin-card">
+          <h2>Văn bản tự động khi nạp tiền</h2>
+          <p className="muted" style={{ marginBottom: 12 }}>Các câu chữ hệ thống tự sinh trong luồng nạp — sửa tại đây, không nằm cứng trong code. Biến dùng được: {"{site}"} = tên website, {"{code}"} = mã lệnh nạp, {"{amount}"} = số tiền cộng vào ví. Đổi tiền tố mã chỉ áp cho lệnh tạo sau đó; lệnh cũ đang chờ vẫn được khớp tiền bình thường.</p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(280px,1fr))", gap: 12 }}>
+            <div className="field"><label>Tiền tố mã lệnh nạp (phần chữ của {"{code}"})</label><input name="deposit_code_prefix" defaultValue={s.deposit_code_prefix} /></div>
+            <div className="field"><label>Mô tả gửi sang cổng (402pay hiện ở trang thanh toán + sao kê)</label><input name="deposit_desc_template" defaultValue={s.deposit_desc_template} /></div>
+            <div className="field"><label>Ghi chú ví — nạp SePay</label><input name="deposit_note_sepay" defaultValue={s.deposit_note_sepay} /></div>
+            <div className="field"><label>Ghi chú ví — nạp BNT Pay</label><input name="deposit_note_bntpay" defaultValue={s.deposit_note_bntpay} /></div>
+            <div className="field"><label>Ghi chú ví — nạp thẻ PayMeGate</label><input name="deposit_note_paymegate" defaultValue={s.deposit_note_paymegate} /></div>
+            <div className="field"><label>Ghi chú ví — duyệt nạp tay</label><input name="deposit_note_manual" defaultValue={s.deposit_note_manual} /></div>
+            <div className="field"><label>Thông báo cộng tiền — tiêu đề</label><input name="deposit_notify_title" defaultValue={s.deposit_notify_title} /></div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}><label>Thông báo cộng tiền — nội dung</label><input name="deposit_notify_body" defaultValue={s.deposit_notify_body} /></div>
+          </div>
+          <Actions />
+        </div>
+      </form>
 
       <form action={saveSettingsAction}>
         <input type="hidden" name="_path" value="/admin/payments" />

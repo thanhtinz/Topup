@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Script from "next/script";
 import "./globals.css";
 import { getSettings } from "@/lib/settings";
@@ -6,14 +6,39 @@ import { cookies } from "next/headers";
 
 export async function generateMetadata(): Promise<Metadata> {
   const s = await getSettings().catch(() => null);
+  const title = s?.seo_title || "BNT Game — Nạp game tự động";
+  const description = s?.seo_description || "Nạp game nhanh, giá rõ ràng.";
   return {
-    title: s?.seo_title || "BNT Game — Nạp game tự động",
-    description: s?.seo_description || "Nạp game nhanh, giá rõ ràng.",
+    metadataBase: new URL("https://bntgame.com"),
+    title,
+    description,
     keywords: s?.seo_keywords || undefined,
-    openGraph: { images: s?.og_image ? [s.og_image] : undefined },
-    icons: s?.favicon_url ? { icon: s.favicon_url } : undefined,
+    openGraph: {
+      type: "website",
+      siteName: s?.site_name || "BNT Game",
+      locale: "vi_VN",
+      title,
+      description,
+      images: s?.og_image ? [s.og_image] : undefined,
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
+      images: s?.og_image ? [s.og_image] : undefined,
+    },
+    icons: s?.favicon_url ? { icon: s.favicon_url, apple: s.favicon_url } : undefined,
+    appleWebApp: { capable: true, statusBarStyle: "default", title: s?.site_name || "BNT Game" },
   };
 }
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#FFFFFF",
+  colorScheme: "light",
+};
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   return (

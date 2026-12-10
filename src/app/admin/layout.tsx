@@ -16,18 +16,14 @@ export const dynamic = "force-dynamic";
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   if (!(await hasAdmin())) redirect("/setup");
   const pathname = (await headers()).get("x-pathname") ?? "";
-  if (pathname === "/admin/login") return <>{children}</>;
+  if (pathname === "/admin/login" || pathname === "/admin/login/2fa") return <>{children}</>;
   const admin = await requireAdmin();
-  const [pendingDeposits, openTickets, processingOrders, pendingCreatorApps, pendingCreatorPayouts, newPartnerApps, pendingPartnerPayments] = await Promise.all([
+  const [pendingDeposits, openTickets, processingOrders] = await Promise.all([
     prisma.depositRequest.count({ where: { status: "PENDING" } }).catch(() => 0),
     prisma.ticket.count({ where: { status: "OPEN" } }).catch(() => 0),
     prisma.order.count({ where: { status: { in: ["PROCESSING", "PARTIAL"] } } }).catch(() => 0),
-    prisma.creatorApplication.count({ where: { status: { in: ["PENDING", "UNDER_REVIEW"] } } }).catch(() => 0),
-    prisma.creatorPayout.count({ where: { status: { in: ["PENDING", "APPROVED", "PROCESSING"] } } }).catch(() => 0),
-    prisma.partnerApplication.count({ where: { status: "SUBMITTED" } }).catch(() => 0),
-    prisma.partnerPayment.count({ where: { status: "PENDING_APPROVAL" } }).catch(() => 0),
   ]);
-  const liveCounts: AdminCounts = { deposits: pendingDeposits, tickets: openTickets, orders: processingOrders, creatorApps: pendingCreatorApps, creatorPayouts: pendingCreatorPayouts, partnerApps: newPartnerApps, partnerPayments: pendingPartnerPayments };
+  const liveCounts: AdminCounts = { deposits: pendingDeposits, tickets: openTickets, orders: processingOrders };
   const groups: NavGroup[] = [
     {
       title: "Tổng quan",
@@ -43,42 +39,18 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/blog", label: "Blog & Tin tức", icon: "image" },
         { href: "/admin/status", label: "Trạng thái hệ thống", icon: "chart" },
         { href: "/admin/steam", label: "Steam Top-Up", icon: "wallet" },
-        { href: "/admin/steam-gift", label: "Steam Gift", icon: "wallet" },
         { href: "/admin/telegram", label: "Telegram", icon: "wallet" },
-        {
-          href: "/admin/partnership", label: "Partnership", icon: "users", count: newPartnerApps + pendingPartnerPayments, countKey: "partnerTotal",
-          children: [
-            { href: "/admin/partnership", label: "Tổng quan", icon: "grid" },
-            { href: "/admin/partnership/applications", label: "Đơn hợp tác", icon: "mail", count: newPartnerApps, countKey: "partnerApps" },
-            { href: "/admin/partnership/partners", label: "Đối tác", icon: "users" },
-            {
-              href: "/admin/partnership/affiliate", label: "Affiliate", icon: "coins", count: pendingCreatorPayouts, countKey: "creatorPayouts",
-              children: [
-                { href: "/admin/partnership/affiliate", label: "Tổng quan", icon: "grid" },
-                { href: "/admin/partnership/affiliate/list", label: "Danh sách Affiliate", icon: "users" },
-                { href: "/admin/partnership/affiliate/levels", label: "Cấp độ", icon: "chart" },
-                { href: "/admin/partnership/affiliate/commissions", label: "Hoa hồng", icon: "coins" },
-                { href: "/admin/partnership/affiliate/payouts", label: "Rút tiền", icon: "wallet", count: pendingCreatorPayouts, countKey: "creatorPayouts" },
-                { href: "/admin/partnership/affiliate/campaigns", label: "Chiến dịch", icon: "flag" },
-                { href: "/admin/partnership/affiliate/media", label: "Media Kit", icon: "image" },
-                { href: "/admin/partnership/affiliate/settings", label: "Cài đặt", icon: "gear" },
-              ],
-            },
-            { href: "/admin/partnership/proposals", label: "Đề xuất", icon: "receipt" },
-            { href: "/admin/partnership/types", label: "Loại hình", icon: "tag" },
-            { href: "/admin/partnership/campaigns", label: "Chiến dịch", icon: "flag" },
-            { href: "/admin/partnership/deliverables", label: "Đầu việc", icon: "box" },
-            { href: "/admin/partnership/agreements", label: "Thỏa thuận", icon: "receipt" },
-            { href: "/admin/partnership/payments", label: "Thanh toán", icon: "wallet", count: pendingPartnerPayments, countKey: "partnerPayments" },
-            { href: "/admin/partnership/settings", label: "Cài đặt", icon: "gear" },
-          ],
-        },
+        { href: "/admin/partners", label: "Đối tác", icon: "users" },
+        { href: "/admin/giftcodes", label: "Giftcode", icon: "tag" },
       ],
     },
     {
       title: "Khách hàng",
       items: [
         { href: "/admin/users", label: "Khách hàng & ví", icon: "users" },
+        { href: "/admin/user-discounts", label: "Giảm giá theo khách", icon: "tag" },
+        { href: "/admin/achievements", label: "Huy hiệu thành tích", icon: "chart" },
+        { href: "/admin/gifts", label: "Quà tặng", icon: "tag" },
         { href: "/admin/deposits", label: "Duyệt nạp tiền", icon: "wallet", count: pendingDeposits, countKey: "deposits" },
         { href: "/admin/tickets", label: "Ticket hỗ trợ", icon: "chat", count: openTickets, countKey: "tickets" },
       ],
@@ -87,7 +59,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       title: "Nguồn hàng",
       items: [
         { href: "/admin/providers", label: "Tất cả nhà cung cấp", icon: "server" },
-        { href: "/admin/compare", label: "So sánh giá 2 nguồn", icon: "layers" },
+        { href: "/admin/compare", label: "So sánh giá các nguồn", icon: "layers" },
       ],
     },
     {
@@ -101,6 +73,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         { href: "/admin/currencies", label: "Tiền tệ", icon: "coins" },
         { href: "/admin/languages", label: "Ngôn ngữ", icon: "globe" },
         { href: "/admin/website", label: "Cấu hình website", icon: "gear" },
+        { href: "/admin/security", label: "Bảo mật 2FA", icon: "lock" },
         { href: "/admin/audit", label: "Nhật ký", icon: "list" },
       ],
     },

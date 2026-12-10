@@ -24,7 +24,7 @@ export default async function SiteFooter({ siteName, logoUrl = "", supportEmail,
                 <li><Link href="/#ban-chay">{t.f_best}</Link></li>
                 <li><Link href="/#moi-them">{t.f_new}</Link></li>
                 <li><Link href="/flash-sale">Flash Sale</Link></li>
-                <li><Link href="/blog">{prefs.lang === "en" ? "News & Guides" : "Tin tức & Hướng dẫn"}</Link></li>
+                <li><Link href="/blog">{t.x_news_guides}</Link></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -33,9 +33,8 @@ export default async function SiteFooter({ siteName, logoUrl = "", supportEmail,
                 <li><Link href="/account/orders">{t.f_my_orders}</Link></li>
                 <li><Link href="/support">{t.f_faq}</Link></li>
                 <li><Link href="/support">{t.f_ticket}</Link></li>
-                <li><Link href="/partnership">{t.f_partnership}</Link></li>
-                <li><Link href="/status">{prefs.lang === "en" ? "System status" : "Trạng thái hệ thống"}</Link></li>
-                <li><Link href="/api-docs">{prefs.lang === "en" ? "API documentation" : "Tài liệu API"}</Link></li>
+                <li><Link href="/status">{t.x_system_status}</Link></li>
+                <li><Link href="/api-docs">{t.x_api_docs}</Link></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -43,6 +42,7 @@ export default async function SiteFooter({ siteName, logoUrl = "", supportEmail,
               <ul>
                 <li><Link href="/terms">{t.f_terms}</Link></li>
                 <li><Link href="/privacy">{t.f_privacy}</Link></li>
+                <li><Link href="/purchase-protection">{t.f_protection}</Link></li>
               </ul>
             </div>
             <div className="footer-col">
@@ -62,7 +62,7 @@ export default async function SiteFooter({ siteName, logoUrl = "", supportEmail,
           </div>
         </div>
       </footer>
-      <nav className="tabbar" aria-label="Điều hướng dưới">
+      <nav className="tabbar" aria-label={t.x_tabbar_label}>
         <Link href="/" aria-current="page">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="m3 11 9-8 9 8"/><path d="M5 9.5V21h14V9.5"/></svg>
           {t.tab_home}

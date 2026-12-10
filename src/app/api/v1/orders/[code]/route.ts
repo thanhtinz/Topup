@@ -7,7 +7,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
   return withApiKey(req, async (auth) => {
     const { code } = await params;
     const order = await prisma.order.findFirst({
-      where: { code: code.slice(0, 32), userId: auth.userId },
+      where: { code: { equals: code.slice(0, 64), mode: "insensitive" }, userId: auth.userId },
       include: { items: { select: { packageId: true, qty: true, priceCents: true, status: true, fieldsJson: true } } },
     });
     if (!order) return apiFail(404, "ORDER_NOT_FOUND", "Không tìm thấy đơn với mã này");

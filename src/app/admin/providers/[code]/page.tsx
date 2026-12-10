@@ -3,9 +3,11 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { fmtUSD } from "@/lib/money";
 import { Top, Msg } from "../../ui";
-import { saveProviderAction, checkBalanceAction } from "../../actions";
+import { saveProviderAction, checkBalanceAction, saveArcadezyWebhookAction } from "../../actions";
 import SyncButton from "../SyncButton";
 import { readSyncState } from "@/lib/sync";
+import { getSettings } from "@/lib/settings";
+import { openSecret } from "@/lib/gateways";
 
 export const dynamic = "force-dynamic";
 
@@ -20,16 +22,29 @@ const META: Record<string, { title: string; note: string; keyLabel: string }> = 
     note: "Nguồn nạp game ErisClone. Giá vốn VNĐ, quy đổi theo tỉ giá trung tâm ở mục Tiền tệ. Không có idempotency key: lỗi mơ hồ giữ đơn PENDING đối soát tay, không tự mua lại.",
     keyLabel: "API key Eris (x-api-key)",
   },
+  ARCADEZY: {
+    title: "Arcadezy",
+    note: "Nguồn nạp game qua API Arcadezy (arcadezy.com/api/v1). Giá vốn USD, một giá cho mọi khoá. Tạo đơn có Idempotency-Key theo mã đơn — đơn kẹt được phát lại an toàn bằng cùng khoá. Cần nạp số dư ví Arcadezy trước (USDT BEP-20/TON, tối thiểu $2).",
+    keyLabel: "API key Arcadezy (X-API-Key)",
+  },
+  RECHARGEGAME: {
+    title: "RechargeGame",
+    note: "Nguồn nạp game qua API RechargeGame (api.rechargegame.games). Giá vốn USDT (≈ USD). Chỉ dành cho tài khoản reseller — tạo khoá ở Dashboard → Profile → API access. Đặt đơn bằng product_key + buyer_ref theo mã đơn (gửi lại cùng ref không trừ tiền hai lần); đội RechargeGame giao tay nên đơn về PROCESSING rồi mới hoàn tất. Nạp số dư bằng USDT BEP20 (tối thiểu 5 USDT).",
+    keyLabel: "API key RechargeGame (X-API-Key)",
+  },
 };
 
 export default async function ProviderDetail({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { code } = await params;
   const { msg, err } = await searchParams;
-  if (code !== "FZR" && code !== "ERIS") notFound();
+  if (code !== "FZR" && code !== "ERIS" && code !== "ARCADEZY" && code !== "RECHARGEGAME") notFound();
   const p = await prisma.provider.findUnique({ where: { code } });
   const syncState = await readSyncState(code);
   if (!p) notFound();
   const meta = META[code];
+  const arcadezyHookConfigured = code === "ARCADEZY"
+    ? !!openSecret((await getSettings().catch(() => null))?.arcadezy_webhook_secret)
+    : false;
   const [pkgCount, gameCount, recentPkgs] = await Promise.all([
     prisma.package.count({ where: { provider: code } }),
     prisma.game.count({ where: { packages: { some: { provider: code } } } }),
@@ -82,6 +97,27 @@ export default async function ProviderDetail({ params, searchParams }: { params:
         </div>
         <p className="muted" style={{ marginTop: 12 }}>Đồng bộ không tự bật lại game/gói đã tắt tay; gói không có giá bị chặn, không hiển thị phía khách. Chưa có khoá hoặc nguồn đang tắt thì đồng bộ dừng ngay.</p>
       </div>
+
+      {code === "ARCADEZY" && (
+        <div className="admin-card">
+          <h2>Webhook Arcadezy</h2>
+          <p className="muted" style={{ marginBottom: 14 }}>
+            Endpoint nhận sự kiện: <strong>https://bntgame.com/api/webhooks/arcadezy</strong>.
+            Webhook Arcadezy đăng ký bằng API (PUT /api/v1/webhook) bằng chính API key của nguồn — khoá ký chỉ
+            hiện MỘT lần lúc đăng ký. Khi có API key, chạy đăng ký tự động từ máy chủ (script
+            register-arcadezy-webhook) để khoá ký được lưu thẳng vào đây, hoặc dán khoá ký vào ô dưới.
+            Khi đơn Arcadezy hoàn tất hoặc lỗi, sự kiện báo về endpoint này và hệ thống tự đối soát, chốt đơn
+            gần như tức thì thay vì chờ vòng quét.
+          </p>
+          <form action={saveArcadezyWebhookAction} style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
+            <div className="field" style={{ flex: "1 1 320px" }}>
+              <label>Khoá ký webhook (để trống = giữ khoá cũ)</label>
+              <input name="webhookSecret" type="password" autoComplete="off" placeholder={arcadezyHookConfigured ? "Đã lưu (mã hoá)" : "Chưa có khoá — webhook đang tắt"} />
+            </div>
+            <div className="field"><button className="btn btn-primary" type="submit">Lưu khoá ký</button></div>
+          </form>
+        </div>
+      )}
 
       <div className="admin-card">
         <h2>Gói gần nhất từ nguồn này</h2>

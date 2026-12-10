@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
-import { getBntpayConfig, bntpayVerifySignature, settleBntpayDeposit, parseProviderData } from "@/lib/gateways";
+import { getBntpayConfig, bntpayVerifySignature, settleBntpayDepositTx, parseProviderData } from "@/lib/gateways";
 
 export const dynamic = "force-dynamic";
 
@@ -30,25 +30,20 @@ export async function POST(req: NextRequest) {
   void parseProviderData(dep.providerData);
 
   const receiptRef = eventId ? `bntpay:${eventId}` : "";
-  let receiptClaimed = false;
-  if (receiptRef) {
-    try {
-      await prisma.webhookReceipt.create({ data: { ref: receiptRef } });
-      receiptClaimed = true;
-    } catch (e) {
-      if ((e as { code?: string })?.code === "P2002") {
-        const receipt = await prisma.webhookReceipt.findUnique({ where: { ref: receiptRef } }).catch(() => null);
-        if (receipt) return NextResponse.json({ ok: true, duplicate: true });
-      }
-      return NextResponse.json({ ok: false, processed: false, error: "processing_failed" }, { status: 500 });
-    }
-  }
-
+  // Receipt và cộng tiền trong CÙNG một giao dịch (audit P3-4): trước đây
+  // receipt ghi trước ở giao dịch riêng — sập giữa chừng thì lần thử lại bị
+  // trả duplicate:true trong khi tiền chưa hề cộng. Nay receipt tồn tại
+  // đồng nghĩa settle đã commit.
   try {
-    const r = await settleBntpayDeposit(dep.id, payload ?? {});
+    const r = await prisma.$transaction(async (tx) => {
+      if (receiptRef) await tx.webhookReceipt.create({ data: { ref: receiptRef } });
+      return settleBntpayDepositTx(tx, dep.id, payload ?? {});
+    });
     return NextResponse.json({ ok: true, processed: r.ok, reason: r.reason });
-  } catch {
-    if (receiptClaimed) await prisma.webhookReceipt.delete({ where: { ref: receiptRef } }).catch(() => {});
+  } catch (e) {
+    if ((e as { code?: string })?.code === "P2002") {
+      return NextResponse.json({ ok: true, duplicate: true });
+    }
     return NextResponse.json({ ok: false, processed: false, error: "processing_failed" }, { status: 500 });
   }
 }

@@ -1,17 +1,19 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser } from "@/lib/auth";
-import { readSyncState, runCatalogSync, runGiftSync, runSyncAll } from "@/lib/sync";
+import { readSyncState, runCatalogSync, runSyncAll } from "@/lib/sync";
 
 async function guard() {
   const user = await getCurrentUser();
-  if (!user || (user.role !== "ADMIN" && user.role !== "STAFF")) return null;
+  // Chỉ ADMIN (chủ shop): STAFF không được kích đồng bộ catalog — cùng họ
+  // với route game-source đã siết ở P2-10 (audit P3-14).
+  if (!user || user.role !== "ADMIN") return null;
   return user;
 }
 
-type SyncCode = "FZR" | "ERIS" | "STEAMGIFT" | "ALL";
+type SyncCode = "FZR" | "ERIS" | "ARCADEZY" | "RECHARGEGAME" | "ALL";
 
 function validCode(raw: string): SyncCode | null {
-  return raw === "FZR" || raw === "ERIS" || raw === "STEAMGIFT" || raw === "ALL" ? raw : null;
+  return raw === "FZR" || raw === "ERIS" || raw === "ARCADEZY" || raw === "RECHARGEGAME" || raw === "ALL" ? raw : null;
 }
 
 export async function GET(_req: Request, { params }: { params: Promise<{ code: string }> }) {
@@ -27,9 +29,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ code: 
   const code = validCode((await params).code);
   if (!code) return NextResponse.json({ error: "bad provider" }, { status: 400 });
   const cur = await readSyncState(code);
-  if (cur.status === "running") return NextResponse.json(cur);
-  if (code === "STEAMGIFT") void runGiftSync(user.id);
-  else if (code === "ALL") void runSyncAll(user.id);
+  if (cur.status === "running" && Date.now() - cur.startedAt < 15 * 60 * 1000) return NextResponse.json(cur);
+  if (code === "ALL") void runSyncAll(user.id);
   else void runCatalogSync(code);
   return NextResponse.json({ ...cur, status: "running", phase: "Đang bắt đầu...", startedAt: Date.now(), finishedAt: 0, message: "" });
 }

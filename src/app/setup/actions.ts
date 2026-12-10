@@ -23,11 +23,19 @@ export async function setupAdminAction(formData: FormData) {
   const existed = await prisma.user.findUnique({ where: { email } }).catch(() => null);
   if (existed) backErr("Email này đã có tài khoản — hãy dùng email khác.");
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await prisma.user.create({
-    data: { name, email, passwordHash, role: "ADMIN", active: true },
-  });
+  // Khoá advisory trong giao dịch + kiểm tra lại bên trong khoá: hai lần
+  // gửi form đồng thời không thể cùng tạo admin đầu tiên (audit P3-20).
+  const user = await prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(727271)`;
+    const admins = await tx.user.count({ where: { role: "ADMIN" } });
+    if (admins > 0) return null;
+    return tx.user.create({
+      data: { name, email, passwordHash, role: "ADMIN", active: true },
+    });
+  }).catch(() => null);
+  if (!user) backErr("Hệ thống đã được thiết lập rồi.");
   const store = await cookies();
-  store.set(SESSION_COOKIE_NAME, makeSessionToken(user.id, user.role), {
+  store.set(SESSION_COOKIE_NAME, makeSessionToken(user.id, user.role, user.sessionVersion), {
     httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 30 * 24 * 3600,
   });
   redirect("/admin");

@@ -3,7 +3,7 @@ import { usePathname } from "next/navigation";
 import { useRef, useState } from "react";
 import { setPrefsAction } from "@/app/actions";
 import type { Cur } from "@/lib/moneyfmt";
-import type { Lang } from "@/lib/i18n";
+import { dict, type Lang } from "@/lib/i18n";
 
 const CUR_NAMES: Record<string, string> = {
   USD: "US Dollar",
@@ -40,6 +40,7 @@ export default function PrefsSwitch({ lang, cur, currencies, enEnabled, names = 
   };
 
   const langs = LANGS.filter((l) => l.code === "vi" || enEnabled);
+  const t = dict(lang);
 
   return (
     <form action={setPrefsAction} ref={formRef} className="prefs-menu">
@@ -55,7 +56,7 @@ export default function PrefsSwitch({ lang, cur, currencies, enEnabled, names = 
         <>
           <button type="button" aria-hidden="true" tabIndex={-1} className="prefs-veil" onClick={() => setOpen(false)} />
           <div className="prefs-card" role="menu">
-            <div className="prefs-sec">Ngôn ngữ</div>
+            <div className="prefs-sec">{t.x_language}</div>
             {langs.map((l) => {
               const on = l.code === lang;
               return (
@@ -67,13 +68,13 @@ export default function PrefsSwitch({ lang, cur, currencies, enEnabled, names = 
               );
             })}
             <div className="prefs-div" />
-            <div className="prefs-sec">Tiền tệ</div>
+            <div className="prefs-sec">{t.x_currency}</div>
             {currencies.map((c) => {
               const on = c.code === cur.code;
               return (
                 <button key={c.code} type="button" role="menuitemradio" aria-checked={on} className={`prefs-row ${on ? "on" : ""}`} onClick={() => pick({ code: c.code })}>
                   <span className="prefs-check">{on ? Check : null}</span>
-                  <span className="prefs-name">{CUR_NAMES[c.code] ?? names[c.code] ?? c.code}</span>
+                  <span className="prefs-name">{c.code === "VND" ? t.x_vnd_name : (CUR_NAMES[c.code] ?? names[c.code] ?? c.code)}</span>
                   <span className="prefs-tag">{c.code}</span>
                 </button>
               );

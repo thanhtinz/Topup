@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
+import type { Dict } from "@/lib/i18n";
 
-export default function CopyBtn({ text, label = "Chép mã" }: { text: string; label?: string }) {
+export default function CopyBtn({ text, label, t }: { text: string; label?: string; t: Dict }) {
   const [done, setDone] = useState(false);
   return (
     <button
@@ -13,7 +14,7 @@ export default function CopyBtn({ text, label = "Chép mã" }: { text: string; l
         setTimeout(() => setDone(false), 1800);
       }}
     >
-      {done ? "Đã chép" : label}
+      {done ? t.x_copied : (label ?? t.x_copy_code)}
     </button>
   );
 }

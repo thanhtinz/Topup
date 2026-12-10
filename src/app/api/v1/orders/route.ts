@@ -56,11 +56,12 @@ export async function POST(req: Request) {
     const promoCode = typeof body.promoCode === "string" ? body.promoCode.trim().slice(0, 40) || undefined : undefined;
     const clientRef = typeof body.clientRef === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(body.clientRef.trim()) ? body.clientRef.trim() : undefined;
     if (body.clientRef !== undefined && !clientRef) return apiFail(400, "BAD_CLIENT_REF", "clientRef phải gồm 4–64 ký tự chữ/số, - hoặc _");
+    // clientRef là khoá chống trùng BẮT BUỘC ở API: thiếu nó, một lần thử
+    // lại sau timeout sẽ trừ tiền hai lần cho hai đơn khác nhau (audit P3-19).
+    if (!clientRef) return apiFail(400, "CLIENT_REF_REQUIRED", "Thiếu clientRef — khoá chống trùng đơn của bạn (4–64 ký tự chữ/số, - hoặc _)");
 
-    if (clientRef) {
-      const existing = await prisma.order.findFirst({ where: { userId: auth.userId, clientRef }, include: includeItems });
-      if (existing) return apiOk({ order: orderView(existing), duplicated: true });
-    }
+    const existing = await prisma.order.findFirst({ where: { userId: auth.userId, clientRef }, include: includeItems });
+    if (existing) return apiOk({ order: orderView(existing), duplicated: true });
 
     try {
       const order = await buyPackage({ userId: auth.userId, packageId, qty, fields, promoCode, clientRef });

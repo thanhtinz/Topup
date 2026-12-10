@@ -9,13 +9,18 @@ import { parseUidGuide, guideToText } from "@/lib/guide";
 export const dynamic = "force-dynamic";
 
 const PRIORITIES = [
-  ["ERIS", "Ưu tiên Eris (mặc định)"],
+  ["AUTO", "Tự động — giá rẻ nhất trước (mặc định)"],
+  ["ERIS", "Ưu tiên Eris"],
   ["FZR", "Ưu tiên FZR"],
+  ["ARCADEZY", "Ưu tiên Arcadezy"],
+  ["RECHARGEGAME", "Ưu tiên RechargeGame"],
   ["ERIS_ONLY", "Chỉ Eris"],
   ["FZR_ONLY", "Chỉ FZR"],
+  ["ARCADEZY_ONLY", "Chỉ Arcadezy"],
+  ["RECHARGEGAME_ONLY", "Chỉ RechargeGame"],
 ] as const;
 
-const provLabel = (pv: string) => (pv === "MANUAL" ? "Tự thêm" : pv === "ERIS" ? "Đồng bộ · Eris" : "Đồng bộ · FZR");
+const provLabel = (pv: string) => (pv === "MANUAL" ? "Tự thêm" : pv === "ERIS" ? "Đồng bộ · Eris" : pv === "ARCADEZY" ? "Đồng bộ · Arcadezy" : pv === "RECHARGEGAME" ? "Đồng bộ · RechargeGame" : "Đồng bộ · FZR");
 
 export default async function AdminGameDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; err?: string }> }) {
   const { id } = await params;

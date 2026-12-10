@@ -29,7 +29,7 @@ export default async function SiteHeader({ siteName, logoUrl = "", covers = [], 
             {first}&nbsp;<em>{rest.join(" ") || "SHOP"}</em>
           </Link>
         )}
-        <nav className="main-nav" aria-label="Chính">
+        <nav className="main-nav" aria-label={t.x_nav_main}>
           <Link href="/">{t.nav_home}</Link>
           <Link href="/games">{t.nav_games}</Link>
           <Link href="/account/orders">{t.nav_orders}</Link>
@@ -48,14 +48,15 @@ export default async function SiteHeader({ siteName, logoUrl = "", covers = [], 
                   body: n.body,
                   link: n.link,
                   read: !!n.readAt,
-                  time: n.createdAt.toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }),
+                  time: n.createdAt.toLocaleString(prefs.lang === "en" ? "en-US" : "vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric" }),
                 }))}
+                t={t}
               />
               <Link className="btn btn-ghost btn-sm balance-chip" href="/account/deposit">{fmtMoney(user.balanceCents, prefs.cur, prefs.lang)}</Link>
               <Link className="btn btn-primary btn-sm user-name-chip" href="/account">{user.name.split(" ").slice(-1)[0]}</Link>
             </>
           ) : (
-            <AuthGate siteName={siteName} covers={covers} googleEnabled={googleEnabled} facebookEnabled={facebookEnabled} loginLabel={t.login} registerLabel={t.register} />
+            <AuthGate siteName={siteName} covers={covers} googleEnabled={googleEnabled} facebookEnabled={facebookEnabled} loginLabel={t.login} registerLabel={t.register} t={t} />
           )}
         </div>
       </div>

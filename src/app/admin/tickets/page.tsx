@@ -2,6 +2,7 @@ import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { TICKET_STATUS_LABEL } from "@/lib/tickets";
+import { Pager, ADMIN_PER, pageNum } from "../ui";
 
 export const dynamic = "force-dynamic";
 
@@ -12,21 +13,29 @@ const TABS = [
   { key: "CLOSED", label: "Đã đóng" },
 ];
 
-export default async function AdminTicketsPage({ searchParams }: { searchParams: Promise<{ st?: string; msg?: string; err?: string }> }) {
+export default async function AdminTicketsPage({ searchParams }: { searchParams: Promise<{ st?: string; msg?: string; err?: string; page?: string }> }) {
   await requireAdmin();
-  const { st = "", msg, err } = await searchParams;
+  const { st = "", msg, err, page } = await searchParams;
   const where = st && TICKET_STATUS_LABEL[st] ? { status: st } : {};
-  const [tickets, counts] = await Promise.all([
-    prisma.ticket.findMany({
-      where,
-      orderBy: { updatedAt: "desc" },
-      take: 100,
-      include: { user: { select: { name: true, email: true } }, _count: { select: { messages: true } } },
-    }),
-    prisma.ticket.groupBy({ by: ["status"], _count: true }),
-  ]);
+  const counts = await prisma.ticket.groupBy({ by: ["status"], _count: true });
   const countOf = (k: string) => counts.find((c) => c.status === k)?._count ?? 0;
   const total = counts.reduce((a, c) => a + c._count, 0);
+  const filtered = st && TICKET_STATUS_LABEL[st] ? countOf(st) : total;
+  const { page: pg, pages } = pageNum(page, filtered);
+  const tickets = await prisma.ticket.findMany({
+    where,
+    orderBy: { updatedAt: "desc" },
+    skip: (pg - 1) * ADMIN_PER,
+    take: ADMIN_PER,
+    include: { user: { select: { name: true, email: true } }, _count: { select: { messages: true } } },
+  });
+  const pageHref = (n: number) => {
+    const p = new URLSearchParams();
+    if (st) p.set("st", st);
+    if (n > 1) p.set("page", String(n));
+    const qs = p.toString();
+    return "/admin/tickets" + (qs ? `?${qs}` : "");
+  };
   return (
     <>
       <h1 className="page-title">Ticket hỗ trợ</h1>
@@ -78,6 +87,7 @@ export default async function AdminTicketsPage({ searchParams }: { searchParams:
           </tbody>
         </table>
       </div>
+      <Pager page={pg} pages={pages} href={pageHref} />
     </>
   );
 }

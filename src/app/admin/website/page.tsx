@@ -66,6 +66,7 @@ export default async function AdminWebsite({ searchParams }: { searchParams: Pro
             <div className="field" style={{ gridColumn: "1 / -1" }}><label>Câu hỏi thường gặp — trang Hỗ trợ (mỗi dòng một câu, dạng: Câu hỏi | Câu trả lời)</label><textarea name="support_faq" rows={6} defaultValue={s.support_faq} style={{ width: "100%", borderRadius: 10, border: "1px solid #D8DFEA", padding: "10px 12px", fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" }} /></div>
             <div className="field" style={{ gridColumn: "1 / -1" }}><label>Câu hỏi thường gặp — trang Câu lạc bộ VIP (mỗi dòng một câu, dạng: Câu hỏi | Câu trả lời; biến tự điền: {"{tiers_clause}"} {"{thresholds_clause}"} {"{per_review}"} {"{daily_cap}"} {"{max_pay_percent}"})</label><textarea name="vip_faq" rows={6} defaultValue={s.vip_faq} style={{ width: "100%", borderRadius: 10, border: "1px solid #D8DFEA", padding: "10px 12px", fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" }} /></div>
             <div className="field" style={{ gridColumn: "1 / -1" }}><label>Nội dung trang Điều khoản (dòng bắt đầu bằng "# " là tiêu đề mục; dùng {"{site_name}"} và {"{support_email}"} để chèn tên web/email)</label><textarea name="terms_content" rows={8} defaultValue={s.terms_content} placeholder="Để trống = dùng điều khoản mặc định" style={{ width: "100%", borderRadius: 10, border: "1px solid #D8DFEA", padding: "10px 12px", fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" }} /></div>
+            <div className="field" style={{ gridColumn: "1 / -1" }}><label>Nội dung trang Bảo vệ giao dịch & hoàn tiền (cùng định dạng trang Điều khoản)</label><textarea name="protection_content" rows={8} defaultValue={s.protection_content} placeholder="Để trống = dùng chính sách mặc định" style={{ width: "100%", borderRadius: 10, border: "1px solid #D8DFEA", padding: "10px 12px", fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" }} /></div>
             <div className="field" style={{ gridColumn: "1 / -1" }}><label>Nội dung trang Chính sách bảo mật (cùng định dạng Điều khoản)</label><textarea name="privacy_content" rows={8} defaultValue={s.privacy_content} placeholder="Để trống = dùng chính sách mặc định" style={{ width: "100%", borderRadius: 10, border: "1px solid #D8DFEA", padding: "10px 12px", fontFamily: "inherit", fontSize: 14, boxSizing: "border-box" }} /></div>
           </div>
           <div className="form-actions">
@@ -117,8 +118,8 @@ export default async function AdminWebsite({ searchParams }: { searchParams: Pro
       )}
       {active === "email" && (
       <div className="admin-card">
-        <h2>Email (SMTP) — mã xác nhận</h2>
-        <p className="muted" style={{ marginBottom: 12 }}>Email dùng để gửi mã xác nhận 6 số khi khách đăng ký tài khoản và khi quên mật khẩu. Điền đủ Máy chủ + Tài khoản + Mật khẩu là tính năng tự bật; chưa cấu hình thì đăng ký chạy như cũ và quên mật khẩu báo chưa bật.</p>
+        <h2>Email (SMTP) — mail tự động</h2>
+        <p className="muted" style={{ marginBottom: 12 }}>Email dùng để gửi mã xác nhận 6 số (đăng ký, quên mật khẩu, đổi email) và các mail thông báo sự kiện cho khách. Điền đủ Máy chủ + Tài khoản + Mật khẩu là tính năng tự bật; chưa cấu hình thì đăng ký chạy như cũ và quên mật khẩu báo chưa bật.</p>
         <form action={saveSmtpAction}>
           <div className="form-grid">
             <div className="field"><label>Máy chủ SMTP (host)</label><input name="smtp_host" defaultValue={s.smtp_host} placeholder="mail.bntgame.com" /></div>
@@ -136,6 +137,20 @@ export default async function AdminWebsite({ searchParams }: { searchParams: Pro
                 <option value="1">SSL/TLS trực tiếp (cổng 465)</option>
               </select>
             </div>
+          </div>
+          <div style={{ borderTop: "1px solid var(--aline)", paddingTop: 14, marginTop: 4, display: "grid", gap: 10 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <input type="checkbox" name="mail_ev_order" value="1" defaultChecked={s.mail_ev_order !== "0"} style={{ width: 18, height: 18, accentColor: "var(--aaccent)" }} />
+              Gửi email khi đơn hàng đổi trạng thái (đã giao / giao một phần / thất bại / hoàn tiền / đang chậm)
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <input type="checkbox" name="mail_ev_deposit" value="1" defaultChecked={s.mail_ev_deposit !== "0"} style={{ width: 18, height: 18, accentColor: "var(--aaccent)" }} />
+              Gửi email khi nạp tiền (được duyệt cộng tiền / bị từ chối)
+            </label>
+            <label style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <input type="checkbox" name="mail_ev_support" value="1" defaultChecked={s.mail_ev_support !== "0"} style={{ width: 18, height: 18, accentColor: "var(--aaccent)" }} />
+              Gửi email khi nhân viên trả lời ticket hỗ trợ
+            </label>
           </div>
           <div className="form-actions">
             <button className="btn btn-dark" type="submit">Lưu cấu hình email</button>

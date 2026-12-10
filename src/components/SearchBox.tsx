@@ -1,10 +1,11 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import type { Dict } from "@/lib/i18n";
 
 type Hit = { slug: string; name: string; cover: string; meta: string };
 
-export default function SearchBox({ placeholder }: { placeholder?: string }) {
+export default function SearchBox({ placeholder, t }: { placeholder?: string; t: Dict }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<Hit[]>([]);
   const [open, setOpen] = useState(false);
@@ -23,9 +24,9 @@ export default function SearchBox({ placeholder }: { placeholder?: string }) {
     <div className={`search-wrap${open && hits.length ? " open" : ""}`}>
       <form className="search" role="search" onSubmit={(e) => e.preventDefault()}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></svg>
-        <input type="search" placeholder={placeholder ?? "Tìm game — ví dụ: Free Fire…"} aria-label="Tìm game" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => hits.length && setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
+        <input type="search" placeholder={placeholder ?? t.x_search_placeholder} aria-label={t.x_search_label} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => hits.length && setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} />
       </form>
-      <div className="search-results" role="listbox" aria-label="Kết quả tìm kiếm">
+      <div className="search-results" role="listbox" aria-label={t.x_search_results_label}>
         {hits.map((h) => (
           <Link className="sr-row" href={`/game/${h.slug}`} key={h.slug} role="option">
             <span className="sr-thumb"><img src={h.cover} alt="" referrerPolicy="no-referrer" /></span>

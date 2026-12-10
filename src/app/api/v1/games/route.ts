@@ -4,8 +4,11 @@ import { gameVisible } from "@/lib/visibility";
 
 export const dynamic = "force-dynamic";
 
+const PAGE_SIZE = 30;
+
 export async function GET(req: Request) {
   return withApiKey(req, async () => {
+    const page = Math.max(1, parseInt(new URL(req.url).searchParams.get("page") ?? "1", 10) || 1);
     const games = await prisma.game.findMany({
       where: { active: true },
       orderBy: [{ soldCount: "desc" }, { name: "asc" }],
@@ -37,6 +40,9 @@ export async function GET(req: Request) {
           currency: "USD",
         })),
       }));
-    return apiOk({ games: data });
+    const total = data.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const paged = data.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+    return apiOk({ games: paged, pagination: { page, pageSize: PAGE_SIZE, total, totalPages } });
   });
 }

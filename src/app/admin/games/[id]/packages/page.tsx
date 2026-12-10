@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 const cellInput: React.CSSProperties = { height: 36, borderRadius: 9, border: "1px solid #D8DFEA", padding: "0 10px", fontFamily: "inherit", fontSize: 14, width: "100%", boxSizing: "border-box" };
 const filterSel: React.CSSProperties = { height: 38, borderRadius: 10, border: "1px solid #D8DFEA", fontFamily: "inherit", padding: "0 10px", background: "#fff" };
-const provLabel = (pv: string) => (pv === "MANUAL" ? "Tự thêm" : pv === "ERIS" ? "Đồng bộ · Eris" : "Đồng bộ · FZR");
+const provLabel = (pv: string) => (pv === "MANUAL" ? "Tự thêm" : pv === "ERIS" ? "Đồng bộ · Eris" : pv === "ARCADEZY" ? "Đồng bộ · Arcadezy" : pv === "RECHARGEGAME" ? "Đồng bộ · RechargeGame" : "Đồng bộ · FZR");
 
 export default async function AdminGamePackages({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ msg?: string; err?: string; prov?: string; region?: string }> }) {
   const { id } = await params;
