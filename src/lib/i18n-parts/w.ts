@@ -1,0 +1,156 @@
+import type { Lang } from "../i18n";
+
+// Vùng C — Nạp tiền / Ví (account/deposit). Tiền tố khoá: w_
+// Tên cổng (SePay, BNT Pay, 402pay) và mã tiền tệ (USDT) giữ nguyên thương hiệu.
+export const wVi = {
+  // deposit/page.tsx — khung ví + tab
+  w_secure_payment: "Thanh toán an toàn",
+  w_my_wallet: "Ví của tôi",
+  w_wallet_aria: "Ví",
+  w_tab_deposit: "Nạp tiền",
+  w_tab_history: "Lịch sử nạp",
+  w_tab_txns: "Giao dịch",
+  w_back_profile: "← Về trang hồ sơ",
+  // deposit/page.tsx — nhãn phương thức ở lịch sử nạp
+  w_method_sepay: "QR ngân hàng",
+  w_method_card: "Thẻ quốc tế",
+  // deposit/page.tsx — nhãn loại giao dịch ví
+  w_kind_deposit: "Nạp ví",
+  w_kind_purchase: "Mua gói nạp",
+  w_kind_refund: "Hoàn tiền",
+  w_kind_admin_adjust: "Điều chỉnh",
+  w_kind_bonus: "Thưởng nạp",
+  // deposit/page.tsx — trạng thái + danh sách trống
+  w_status_credited: "Đã cộng",
+  w_status_rejected: "Đã từ chối",
+  w_status_pending: "Chờ thanh toán",
+  w_no_deposits: "Chưa có lệnh nạp nào.",
+  w_no_txns: "Chưa có giao dịch nào.",
+  w_balance_prefix: "Số dư",
+
+  // DepositForm.tsx (client)
+  w_maintenance: "Cổng nạp đang bảo trì — vui lòng quay lại sau hoặc liên hệ hỗ trợ.",
+  w_methods_aria: "Phương thức nạp",
+  w_custom_amount: "Số tiền tùy chọn",
+  w_custom_amount_usd: "Số tiền tùy chọn (USD)",
+  w_amount_aria: "Số tiền nạp (VNĐ)",
+  w_amount_usd_aria: "Số tiền nạp (USD)",
+  w_will_credit: "sẽ vào ví",
+  w_pay_card: "Thanh toán bằng thẻ Visa / Mastercard",
+  w_pay_usdt: "Thanh toán bằng USDT",
+  w_pay_bank: "Thanh toán qua ngân hàng VND",
+
+  // deposit/[code]/page.tsx — khung + banner trạng thái
+  w_back_wallet: "← Ví của tôi",
+  w_banner_pending_t: "Đang chờ thanh toán",
+  w_banner_pending_d: "hoàn tất thanh toán theo hướng dẫn bên dưới, ví sẽ tự cộng khi hệ thống nhận được tiền.",
+  w_banner_ok_t: "Đã cộng tiền vào ví",
+  w_banner_ok_d: "lệnh nạp hoàn tất. Cảm ơn bạn!",
+  w_banner_err_t: "Lệnh nạp không hoàn tất",
+  w_deposit_order: "Lệnh nạp",
+  w_amount_to_wallet: "Số tiền vào ví",
+  // deposit/[code]/page.tsx — nhãn phương thức chi tiết
+  w_detail_method_sepay: "Chuyển khoản ngân hàng (SePay)",
+  w_detail_method_bntpay: "BNT Pay — USDT",
+  w_detail_method_card: "Thẻ quốc tế — Visa / Mastercard",
+  // deposit/[code]/page.tsx — khối SePay
+  w_bank: "Ngân hàng",
+  w_account_number: "Số tài khoản",
+  w_account_name: "Chủ tài khoản",
+  w_transfer_amount: "Số tiền chuyển",
+  w_transfer_content: "Nội dung chuyển khoản",
+  w_qr_alt: "QR chuyển khoản",
+  w_sepay_note: "Quét QR bằng app ngân hàng hoặc chuyển tay đúng số tiền và nội dung — hệ thống tự cộng ví ngay khi nhận được tiền.",
+  // deposit/[code]/page.tsx — khối BNT Pay
+  w_network: "Mạng",
+  w_usdt_to_pay: "Số USDT phải trả",
+  w_receive_address: "Địa chỉ ví nhận",
+  w_expires: "Hết hạn",
+  w_open_bntpay: "Mở trang thanh toán BNT Pay",
+  w_check_status: "Tôi đã thanh toán — kiểm tra trạng thái",
+  // deposit/[code]/page.tsx — khối 402pay
+  w_paymegate_note: "Thông tin thẻ được nhập trên trang thanh toán bảo mật của cổng — trang web không lưu số thẻ của bạn. Sau khi thanh toán xong, ví sẽ tự cộng khi cổng xác nhận.",
+  w_continue_card: "Tiếp tục thanh toán bằng thẻ",
+  // popup chi tiết trong lịch sử nạp + hạn checkout
+  w_pop_created: "Tạo lúc",
+  w_pop_continue: "Tiếp tục thanh toán",
+  w_pop_detail: "Xem chi tiết đầy đủ",
+  w_pop_detail_short: "Chi tiết",
+  w_pop_qr: "Xem QR chuyển khoản",
+  w_pop_expired: "Đã hết hạn thanh toán — tạo lệnh nạp mới để tiếp tục.",
+  w_pop_amount: "Số tiền vào ví",
+};
+
+export type WDict = { [K in keyof typeof wVi]: string };
+
+export const wEn: WDict = {
+  w_secure_payment: "Secure payment",
+  w_my_wallet: "My wallet",
+  w_wallet_aria: "Wallet",
+  w_tab_deposit: "Add funds",
+  w_tab_history: "Deposit history",
+  w_tab_txns: "Transactions",
+  w_back_profile: "← Back to profile",
+  w_method_sepay: "Bank QR",
+  w_method_card: "International card",
+  w_kind_deposit: "Wallet top-up",
+  w_kind_purchase: "Pack purchase",
+  w_kind_refund: "Refund",
+  w_kind_admin_adjust: "Adjustment",
+  w_kind_bonus: "Deposit bonus",
+  w_status_credited: "Credited",
+  w_status_rejected: "Rejected",
+  w_status_pending: "Awaiting payment",
+  w_no_deposits: "No deposits yet.",
+  w_no_txns: "No transactions yet.",
+  w_balance_prefix: "Balance",
+
+  w_maintenance: "Deposit gateways are under maintenance — please come back later or contact support.",
+  w_methods_aria: "Deposit method",
+  w_custom_amount: "Custom amount",
+  w_custom_amount_usd: "Custom amount (USD)",
+  w_amount_aria: "Deposit amount (VND)",
+  w_amount_usd_aria: "Deposit amount (USD)",
+  w_will_credit: "will be credited to your wallet",
+  w_pay_card: "Pay by Visa / Mastercard",
+  w_pay_usdt: "Pay with USDT",
+  w_pay_bank: "Pay by VND bank transfer",
+
+  w_back_wallet: "← My wallet",
+  w_banner_pending_t: "Awaiting payment",
+  w_banner_pending_d: "complete the payment using the instructions below — your wallet is credited automatically once we receive the funds.",
+  w_banner_ok_t: "Credited to your wallet",
+  w_banner_ok_d: "deposit complete. Thank you!",
+  w_banner_err_t: "Deposit not completed",
+  w_deposit_order: "Deposit",
+  w_amount_to_wallet: "Amount to wallet",
+  w_detail_method_sepay: "Bank transfer (SePay)",
+  w_detail_method_bntpay: "BNT Pay — USDT",
+  w_detail_method_card: "International card — Visa / Mastercard",
+  w_bank: "Bank",
+  w_account_number: "Account number",
+  w_account_name: "Account holder",
+  w_transfer_amount: "Transfer amount",
+  w_transfer_content: "Transfer reference",
+  w_qr_alt: "Transfer QR code",
+  w_sepay_note: "Scan the QR code with your banking app or transfer manually with the exact amount and reference — your wallet is credited automatically once the funds arrive.",
+  w_network: "Network",
+  w_usdt_to_pay: "USDT to pay",
+  w_receive_address: "Receiving wallet address",
+  w_expires: "Expires",
+  w_open_bntpay: "Open BNT Pay checkout",
+  w_check_status: "I've paid — check status",
+  w_paymegate_note: "Your card details are entered on the gateway's secure checkout page — this site never stores your card number. Once payment completes, your wallet is credited as soon as the gateway confirms.",
+  w_continue_card: "Continue to card payment",
+  w_pop_created: "Created",
+  w_pop_continue: "Continue payment",
+  w_pop_detail: "View full details",
+  w_pop_detail_short: "Details",
+  w_pop_qr: "View transfer QR",
+  w_pop_expired: "Payment window expired — create a new deposit to continue.",
+  w_pop_amount: "Amount to wallet",
+};
+
+export function wPart(lang: Lang): WDict {
+  return lang === "en" ? wEn : wVi;
+}

@@ -1,6 +1,18 @@
 import { prisma } from "@/lib/db";
 import { gameVisible, visiblePackages } from "@/lib/visibility";
 
+/** JSON-LD an toàn để nhúng vào thẻ script: escape <, >, & và U+2028/2029
+ *  để dữ liệu catalog (tên/mô tả game từ nhà cung cấp) không thể đóng thẻ
+ *  script giữa chừng (audit P3-22). */
+export function jsonLdSafe(obj: unknown): string {
+  return JSON.stringify(obj)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
 export const SITE_BASE = process.env.NEXT_PUBLIC_SITE_URL ?? "https://bntgame.com";
 export const SITE_NAME = "BNTGame";
 
@@ -33,7 +45,7 @@ export type GameSeo = {
 export async function getGameSeo(slug: string): Promise<GameSeo | null> {
   const game = await prisma.game.findUnique({
     where: { slug },
-    include: { packages: { where: { active: true }, select: { priceCents: true, provider: true } } },
+    include: { packages: { where: { active: true }, select: { priceCents: true, provider: true, costCents: true, name: true, region: true, method: true } } },
   }).catch(() => null);
   if (!game || !gameVisible(game, game.packages.map((p) => p.provider))) return null;
   const pkgs = visiblePackages(game, game.packages).filter((p) => p.priceCents > 0);
@@ -71,6 +83,25 @@ export function gameDescription(seo: GameSeo, en: boolean): string {
 
 export function gameJsonLd(seo: GameSeo, en: boolean) {
   const url = `${SITE_BASE}/game/${seo.slug}`;
+  const crumbs = {
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: en ? "Home" : "Trang chủ", item: SITE_BASE + "/" },
+      { "@type": "ListItem", position: 2, name: en ? "Games" : "Tất cả game", item: SITE_BASE + "/games" },
+      { "@type": "ListItem", position: 3, name: seo.name, item: url },
+    ],
+  };
+  const hasOffers = seo.minCents != null && seo.maxCents != null && seo.pkgCount > 0;
+  const hasRating = seo.ratingCount > 0;
+  // Google bắt Product phải có ít nhất một trong offers / review /
+  // aggregateRating — game chưa có gói giá nào và chưa có đánh giá (điển hình
+  // là hub Steam Gift, gói của nó không nằm ở bảng Package) mà phát Product
+  // trần sẽ bị Search Console báo lỗi NGHIÊM TRỌNG và mất rich result. Các
+  // trang đó chỉ giữ BreadcrumbList; có giá thật hoặc đánh giá thật thì
+  // Product tự xuất hiện lại. Không bịa giá/đánh giá để lấp.
+  if (!hasOffers && !hasRating) {
+    return { "@context": "https://schema.org", "@graph": [crumbs] };
+  }
   const product: Record<string, unknown> = {
     "@type": "Product",
     name: seo.name,
@@ -80,33 +111,25 @@ export function gameJsonLd(seo: GameSeo, en: boolean) {
     brand: { "@type": "Brand", name: SITE_NAME },
   };
   if (seo.image) product.image = [seo.image];
-  if (seo.ratingCount > 0) {
+  if (hasRating) {
     product.aggregateRating = {
       "@type": "AggregateRating",
       ratingValue: seo.ratingAvg.toFixed(1),
       ratingCount: seo.ratingCount,
     };
   }
-  if (seo.minCents != null && seo.maxCents != null && seo.pkgCount > 0) {
+  if (hasOffers) {
     product.offers = {
       "@type": "AggregateOffer",
       url,
       priceCurrency: "USD",
-      lowPrice: (seo.minCents / 100).toFixed(2),
-      highPrice: (seo.maxCents / 100).toFixed(2),
+      lowPrice: (seo.minCents! / 100).toFixed(2),
+      highPrice: (seo.maxCents! / 100).toFixed(2),
       offerCount: seo.pkgCount,
       availability: "https://schema.org/InStock",
       seller: { "@type": "Organization", name: SITE_NAME },
     };
   }
-  const crumbs = {
-    "@type": "BreadcrumbList",
-    itemListElement: [
-      { "@type": "ListItem", position: 1, name: en ? "Home" : "Trang chủ", item: SITE_BASE + "/" },
-      { "@type": "ListItem", position: 2, name: en ? "Games" : "Tất cả game", item: SITE_BASE + "/games" },
-      { "@type": "ListItem", position: 3, name: seo.name, item: url },
-    ],
-  };
   return { "@context": "https://schema.org", "@graph": [product, crumbs] };
 }
 

@@ -1,7 +1,8 @@
 import { decryptSecret } from "./crypto";
 import { prisma } from "./db";
-import { priceWithMarkup } from "./money";
+import { ceilMoney, priceWithMarkup } from "./money";
 import { translateErisName } from "./eris-names";
+import { canonicalGameName, platformOfGameName } from "./game-alias";
 
 
 export type CatalogPkg = {
@@ -15,9 +16,12 @@ export type CatalogPkg = {
   fields: Array<{ key: string; label: string; required: boolean; placeholder?: string; options?: Array<{ value: string; label: string }> }>;
   gameName: string;
   gameExternalId: string;
+  gameSlug?: string;
 };
 
-async function providerConfig(code: "FZR" | "ERIS") {
+export type ProviderCodeSync = "FZR" | "ERIS" | "ARCADEZY" | "RECHARGEGAME";
+
+async function providerConfig(code: ProviderCodeSync) {
   const p = await prisma.provider.findUnique({ where: { code } });
   if (!p || !p.enabled) return null;
   const apiKey = decryptSecret(p.apiKeyEnc);
@@ -118,10 +122,153 @@ async function erisFetch<T = { data?: unknown }>(cfg: { baseUrl: string | null; 
   return json as T;
 }
 
-export async function getProviderBalance(code: "FZR" | "ERIS"): Promise<string> {
+export class ArcadezyApiError extends Error {
+  definitive: boolean;
+  syncCode: string;
+  constructor(message: string, definitive: boolean, syncCode: string) {
+    super(message);
+    this.definitive = definitive;
+    this.syncCode = syncCode;
+  }
+}
+
+// Theo tài liệu Arcadezy (arcadezy.com/api-guide): 401/402/403/404/409/422 là lỗi dứt điểm
+// (sai khoá, hết số dư, hết hàng, sai trường) — không thử lại mù; 429/503/mất mạng thì tạm thời.
+const ARCADEZY_DEFINITIVE_HTTP = [400, 401, 402, 403, 404, 409, 422];
+
+async function arcadezyFetch<T = Record<string, unknown>>(cfg: { baseUrl: string | null; apiKey: string }, path: string, init?: RequestInit): Promise<T> {
+  const base = (cfg.baseUrl || "https://arcadezy.com").replace(/\/+$/, "");
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, {
+      ...init,
+      headers: {
+        "X-API-Key": cfg.apiKey,
+        "User-Agent": "BNTTopUp/1.0",
+        "Content-Type": "application/json",
+        ...(init?.headers || {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new ArcadezyApiError("Không kết nối được nhà cung cấp", false, "PROVIDER_UNREACHABLE");
+  }
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* giữ null */ }
+  if (!res.ok || !json || json.ok === false) {
+    const apiCode = typeof json?.code === "string" ? (json.code as string) : "";
+    const msg = String(json?.error ?? json?.message ?? `HTTP ${res.status}`).slice(0, 300);
+    throw new ArcadezyApiError(msg, ARCADEZY_DEFINITIVE_HTTP.includes(res.status), apiCode ? `ARCADEZY_${apiCode}` : `ARCADEZY_HTTP_${res.status}`);
+  }
+  return json as T;
+}
+
+export class RgApiError extends Error {
+  definitive: boolean;
+  syncCode: string;
+  constructor(message: string, definitive: boolean, syncCode: string) {
+    super(message);
+    this.definitive = definitive;
+    this.syncCode = syncCode;
+  }
+}
+
+// Theo tài liệu RechargeGame (api.rechargegame.games/docs): lỗi trả dạng { error: { code, message } }.
+// 400/401/402/403/404/409/422 là lỗi dứt điểm (sai khoá, chưa phải reseller, thiếu số dư, hết hàng,
+// không có giá cho sản phẩm) — không thử lại mù; 429/5xx/mất mạng thì tạm thời.
+const RG_DEFINITIVE_HTTP = [400, 401, 402, 403, 404, 409, 422];
+
+async function rgFetch<T = Record<string, unknown>>(cfg: { baseUrl: string | null; apiKey: string }, path: string, init?: RequestInit): Promise<T> {
+  const base = (cfg.baseUrl || "https://api.rechargegame.games").replace(/\/+$/, "");
+  let res: Response;
+  try {
+    res = await fetch(`${base}${path}`, {
+      ...init,
+      headers: {
+        "X-API-Key": cfg.apiKey,
+        "User-Agent": "BNTTopUp/1.0",
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        ...(init?.headers || {}),
+      },
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch {
+    throw new RgApiError("Không kết nối được nhà cung cấp", false, "PROVIDER_UNREACHABLE");
+  }
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { /* giữ null — Cloudflare có thể trả HTML */ }
+  const errObj = (json?.error ?? null) as { code?: string; message?: string } | null;
+  if (!res.ok || errObj) {
+    const apiCode = typeof errObj?.code === "string" ? errObj.code : "";
+    const msg = String(errObj?.message ?? `HTTP ${res.status}`).slice(0, 300);
+    throw new RgApiError(msg, RG_DEFINITIVE_HTTP.includes(res.status), apiCode ? `RG_${apiCode.toUpperCase()}` : `RG_HTTP_${res.status}`);
+  }
+  if (!json) throw new RgApiError("Nhà cung cấp trả dữ liệu không hợp lệ", false, "PROVIDER_UNREACHABLE");
+  return json as T;
+}
+
+const RG_REGION_LABELS: Record<string, string> = {
+  global: "Global", eu: "Europe", europe: "Europe", usa: "USA", us: "USA", uk: "UK",
+  vn: "VN", vietnam: "VN", mena: "MENA", latam: "LATAM", sea: "SEA", cis: "CIS",
+  asia: "Asia", brazil: "Brazil", india: "India", indonesia: "Indonesia", thailand: "Thailand",
+  philippines: "Philippines", malaysia: "Malaysia", singapore: "Singapore", japan: "Japan",
+  korea: "Korea", taiwan: "Taiwan", turkey: "Turkey", russia: "Russia",
+};
+function rgRegionLabel(slug: string): string {
+  const key = slug.trim().toLowerCase();
+  return RG_REGION_LABELS[key] ?? key.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function pickArray(j: unknown, keys: string[]): Array<Record<string, unknown>> {
+  if (Array.isArray(j)) return j as Array<Record<string, unknown>>;
+  const o = (j ?? {}) as Record<string, unknown>;
+  for (const k of keys) if (Array.isArray(o[k])) return o[k] as Array<Record<string, unknown>>;
+  return [];
+}
+
+type RawField = { key: string; label: string; required: boolean; placeholder?: string; options?: Array<{ value: string; label: string }> };
+
+function normalizeArcadezyFields(raw: unknown): RawField[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((f): RawField | null => {
+      if (typeof f === "string") return { key: f, label: f, required: true };
+      const o = (f ?? {}) as Record<string, unknown>;
+      const key = String(o.key ?? o.name ?? o.id ?? "");
+      if (!key) return null;
+      const options = Array.isArray(o.options)
+        ? (o.options as Array<Record<string, unknown> | string>)
+            .map((op) => (typeof op === "string" ? { value: op, label: op } : { value: String(op.value ?? op.label ?? ""), label: String(op.label ?? op.value ?? "") }))
+            .filter((op) => op.value)
+        : undefined;
+      return {
+        key,
+        label: String(o.label ?? o.title ?? key),
+        required: o.required !== false,
+        placeholder: typeof o.placeholder === "string" ? o.placeholder : undefined,
+        options: options?.length ? options : undefined,
+      };
+    })
+    .filter((f): f is RawField => f !== null);
+}
+
+export async function getProviderBalance(code: ProviderCodeSync): Promise<string> {
   const cfg = await providerConfig(code);
   if (!cfg) return "Chưa cấu hình hoặc đang tắt";
   try {
+    if (code === "ARCADEZY") {
+      const j = await arcadezyFetch<{ balance_usd?: string | number }>(cfg, "/api/v1/balance");
+      const bal = Number(j?.balance_usd ?? NaN);
+      return Number.isFinite(bal) ? `${bal.toLocaleString("vi-VN")} USD` : "Không đọc được số dư";
+    }
+    if (code === "RECHARGEGAME") {
+      const j = await rgFetch<{ balance_usdt?: string | number }>(cfg, "/v1/balance");
+      const bal = Number(j?.balance_usdt ?? NaN);
+      return Number.isFinite(bal) ? `${bal.toLocaleString("vi-VN")} USDT` : "Không đọc được số dư";
+    }
     if (code === "ERIS") {
       const j = await erisFetch<{ data?: { balance?: number } }>(cfg, "/api/public/balance");
       const bal = Number(j?.data?.balance ?? NaN);
@@ -134,13 +281,54 @@ export async function getProviderBalance(code: "FZR" | "ERIS"): Promise<string> 
     const j = await res.json();
     return j?.balance !== undefined ? `${j.balance} ${j.currency ?? "USD"}` : JSON.stringify(j).slice(0, 200);
   } catch (e) {
-    if (e instanceof ErisApiError) return `Lỗi: ${e.message}`;
+    if (e instanceof ErisApiError || e instanceof ArcadezyApiError || e instanceof RgApiError) return `Lỗi: ${e.message}`;
     return "Không kết nối được nhà cung cấp";
   }
 }
 
 export type SyncProgress = { phase: string; done: number; total: number };
-export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgress?: (p: SyncProgress) => void): Promise<{ games: number; packages: number } | { error: string }> {
+/**
+ * Các sản phẩm KHÔNG đồng bộ từ bất kỳ nguồn nào (chỉ đạo của Tín 2026-11-25):
+ * - Telegram (Stars/Premium): đã có khu Telegram riêng đấu giá qua FZR — đồng bộ thêm chỉ tạo sản phẩm trùng.
+ * - Các app live stream / chat voice xã hội: không bán trên web này.
+ * Khớp theo TỪ nguyên vẹn trong tên (token) để tránh bắn nhầm, ví dụ "Aniimo" không chứa token "imo".
+ */
+const SYNC_SKIP_TOKENS = new Set([
+  "telegram",
+  "bigo", "poppo", "chamet", "dazz", "firefly", "mico", "migo", "nimo", "likee", "imo",
+  "hago", "livu", "sugo", "soulchill", "starmaker", "wesing", "yoho", "yalla", "lita",
+  "jaco", "sawa", "toptop", "tango", "stripchat", "kumu", "tiktok",
+]);
+
+export function isSyncSkippedGame(name: string): boolean {
+  const tokens = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter(Boolean);
+  if (tokens.some((t) => SYNC_SKIP_TOKENS.has(t))) return true;
+  if (tokens.includes("tik") && tokens.includes("tok")) return true;
+  return false;
+}
+
+// Tên lõi của game sau khi bỏ các từ biến thể ở cuối (Top Up / Recharge / Login / UID / Global)
+// để game biến thể mượn bìa của game gốc cùng tên, ví dụ "Zenless Zone Zero Top Up" -> "zenlesszonezero".
+export function coreGameName(name: string): string {
+  const tokens = name.toLowerCase().replace(/[^a-z0-9]+/g, " ").split(/\s+/).filter(Boolean);
+  const drop = new Set(["top", "up", "recharge", "login", "uid", "global"]);
+  while (tokens.length > 1 && drop.has(tokens[tokens.length - 1])) tokens.pop();
+  return tokens.join("");
+}
+
+// Khoá nối tiếp TOÀN CỤC cho mọi lượt đồng bộ trong tiến trình: hai sync
+// khác nguồn chạy đồng thời từng tạo game/gói trùng vì bước tìm-rồi-tạo
+// không nguyên tử (audit P3-13). Sync là tác vụ nền ít khi chạy, nối tiếp
+// hoá không ảnh hưởng trải nghiệm; lớp bắt P2002 ở bước tạo game vẫn giữ
+// làm phòng thủ tầng hai.
+let syncChain: Promise<unknown> = Promise.resolve();
+export function syncProvider(code: ProviderCodeSync, fxRate: number, onProgress?: (p: SyncProgress) => void): Promise<{ games: number; packages: number } | { error: string }> {
+  const run = syncChain.then(() => syncProviderInner(code, fxRate, onProgress));
+  syncChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+async function syncProviderInner(code: ProviderCodeSync, fxRate: number, onProgress?: (p: SyncProgress) => void): Promise<{ games: number; packages: number } | { error: string }> {
   const cfg = await providerConfig(code);
   if (!cfg) return { error: "PROVIDER_NOT_CONFIGURED" };
   let items: CatalogPkg[] = [];
@@ -159,6 +347,12 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
         }));
         chunk.forEach((cat, k) => {
           const detail = details[k];
+          // Không lấy được chi tiết danh mục: BỎ QUA game này ở lượt đồng bộ
+          // này. Trước đây lỗi bị nuốt, fields rỗng làm method suy đoán sai
+          // ("UID") rồi ghi đè lên gói đang có, lệch gộp nhóm tới lần sync
+          // sau (audit P3-8). Bỏ qua thì gói cũ giữ nguyên, và lượt quét tắt
+          // gói (P2-9) cũng không chạm game này vì nó không được chạm tới.
+          if (!detail) return;
           const fields = ((detail?.formFields ?? []) as Array<Record<string, unknown>>)
             .map((f) => ({
               key: String(f.key ?? ""),
@@ -181,13 +375,13 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
           const products = (cat.products ?? []) as Array<Record<string, unknown>>;
           for (const pk of products) {
             const costVND = Number(pk.price ?? 0);
-            if (!costVND || pk.id == null || pk.id === "") continue; 
+            if (!(costVND > 0) || pk.id == null || pk.id === "") continue; // Giá <= 0/âm/NaN không được nhập (audit P3-7)
             items.push({
               externalId: `${String(cat.id ?? "")}::${String(pk.id)}`,
               name: translateErisName(String(pk.name ?? "")),
               region,
               method,
-              costCents: Math.ceil((costVND / fxRate) * 100),
+              costCents: ceilMoney((costVND / fxRate) * 100),
               imageUrl: typeof pk.image === "string" && pk.image.trim() ? pk.image.trim() : undefined,
               gameImageUrl: gameImage,
               gameName: base,
@@ -197,6 +391,104 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
           }
         });
         onProgress?.({ phase: "Đang lấy trường nạp và ảnh của từng game...", done: Math.min(i + 6, cats.length), total: cats.length });
+      }
+    } else if (code === "ARCADEZY") {
+      // Arcadezy: GET /api/v1/categories?type=topup (48/trang) + GET /categories/<slug>/offers.
+      // Giá USD dạng chuỗi, một giá cho mọi khoá. Chỉ lấy type=topup cho kho gói chính.
+      const cats: Array<Record<string, unknown>> = [];
+      for (let page = 1; page <= 60; page++) {
+        const j = await arcadezyFetch(cfg, `/api/v1/categories?type=topup&page=${page}&sort=az`);
+        const arr = pickArray(j, ["categories", "items", "data", "results"]);
+        cats.push(...arr);
+        if (arr.length === 0) break;
+        const totalPages = Number((j as Record<string, unknown>)?.total_pages ?? ((j as Record<string, unknown>)?.meta as Record<string, unknown> | undefined)?.total_pages ?? NaN);
+        if (Number.isFinite(totalPages)) { if (page >= totalPages) break; }
+        else if (arr.length < 48) break;
+      }
+      onProgress?.({ phase: "Đã lấy danh mục — đang lấy gói của từng game...", done: 0, total: cats.length });
+      for (let i = 0; i < cats.length; i += 6) {
+        const chunk = cats.slice(i, i + 6);
+        const got = await Promise.all(chunk.map(async (cat) => {
+          const slug = String(cat.slug ?? cat.id ?? "");
+          if (!slug) return { cat, offersRaw: null as Record<string, unknown> | null };
+          try {
+            const j = await arcadezyFetch(cfg, `/api/v1/categories/${encodeURIComponent(slug)}/offers`);
+            return { cat, offersRaw: j as Record<string, unknown> };
+          } catch { return { cat, offersRaw: null as Record<string, unknown> | null }; }
+        }));
+        for (const { cat, offersRaw } of got) {
+          if (!offersRaw) continue;
+          const slug = String(cat.slug ?? cat.id ?? "");
+          if (!slug) continue;
+          const { base: gameName, region, method: parsedMethod } = parseGameName(String(cat.name ?? cat.title ?? slug));
+          const gameImageUrl = typeof cat.image_url === "string" && cat.image_url.trim() ? cat.image_url.trim() : undefined;
+          const rootFields = normalizeArcadezyFields((offersRaw as Record<string, unknown>).fields ?? cat.fields);
+          const offers = pickArray(offersRaw, ["offers", "items", "data"]);
+          for (const o of offers) {
+            const offerId = o.offer_id != null && o.offer_id !== "" ? String(o.offer_id) : o.id != null && o.id !== "" ? String(o.id) : "";
+            const priceRaw = o.price_usd ?? o.price ?? o.cost_usd;
+            const costUSD = typeof priceRaw === "string" ? parseFloat(priceRaw) : Number(priceRaw ?? NaN);
+            if (!offerId || !Number.isFinite(costUSD) || costUSD <= 0) continue;
+            const ownFields = normalizeArcadezyFields(o.fields);
+            const fields = ownFields.length ? ownFields : rootFields;
+            items.push({
+              externalId: `${slug}::${offerId}`,
+              name: String(o.name ?? o.title ?? gameName),
+              region,
+              method: parsedMethod || inferMethod(fields),
+              costCents: ceilMoney(costUSD * 100),
+              imageUrl: typeof o.image_url === "string" && o.image_url.trim() ? o.image_url.trim() : undefined,
+              gameImageUrl,
+              gameName,
+              gameExternalId: slug,
+              fields,
+            });
+          }
+        }
+        onProgress?.({ phase: "Đang lấy gói của từng game...", done: Math.min(i + 6, cats.length), total: cats.length });
+      }
+    } else if (code === "RECHARGEGAME") {
+      // RechargeGame: GET /v1/products?all=true — một lần lấy toàn bộ catalog.
+      // categories[].groups[] là các khu vực; products[] có product_key (khoá đặt hàng chính xác),
+      // price là số USDT (≈ USD). Chỉ lấy kind=topup + delivery=player_id (nạp thẳng vào tài khoản).
+      const j = await rgFetch(cfg, "/v1/products?all=true");
+      const categories = pickArray(j, ["categories", "items", "data"]);
+      onProgress?.({ phase: "Đã lấy danh mục — đang đọc gói...", done: 0, total: categories.length });
+      let ci = 0;
+      for (const cat of categories) {
+        ci++;
+        if (String(cat.kind ?? "topup") !== "topup") continue;
+        const gameName = String(cat.name ?? cat.slug ?? "").trim();
+        if (!gameName) continue;
+        const gameImageUrl = typeof cat.image_url === "string" && cat.image_url.trim() ? cat.image_url.trim()
+          : typeof cat.image === "string" && cat.image.trim() ? cat.image.trim() : undefined;
+        const needsServer = /mobile legends|magic chess/i.test(gameName);
+        const groups = Array.isArray(cat.groups) ? (cat.groups as Array<Record<string, unknown>>) : [];
+        for (const g of groups) {
+          const region = rgRegionLabel(String(g.slug ?? "global"));
+          const products = Array.isArray(g.products) ? (g.products as Array<Record<string, unknown>>) : [];
+          for (const p of products) {
+            if (p.out_of_stock === true) continue;
+            if (String(p.delivery ?? "player_id") !== "player_id") continue;
+            const productKey = String(p.product_key ?? "");
+            const price = Number(p.price ?? NaN);
+            if (!productKey || !Number.isFinite(price) || price <= 0) continue;
+            const fields: CatalogPkg["fields"] = [{ key: "player_id", label: "Player ID", required: true }];
+            if (needsServer) fields.push({ key: "server_id", label: "Server ID", required: true });
+            items.push({
+              externalId: productKey,
+              name: String(p.name ?? gameName),
+              region,
+              method: "UID",
+              costCents: ceilMoney(price * 100),
+              gameImageUrl,
+              gameName,
+              gameExternalId: String(cat.slug ?? gameName),
+              fields,
+            });
+          }
+        }
+        if (ci % 10 === 0 || ci === categories.length) onProgress?.({ phase: "Đang đọc gói của từng game...", done: ci, total: categories.length });
       }
     } else {
       const base = cfg.baseUrl || "https://api.fzr.cards";
@@ -242,13 +534,13 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
         for (const o of offers) {
           const offerId = o.offer_id != null && o.offer_id !== "" ? String(o.offer_id) : "";
           const costUSD = Number(o.price_usd ?? NaN);
-          if (!offerId || !costUSD) continue; 
+          if (!offerId || !Number.isFinite(costUSD) || costUSD <= 0) continue; // Giá <= 0/âm không được nhập (audit P3-7)
           items.push({
             externalId: `${categoryId}::${offerId}`,
             name: String(o.name ?? gameName),
             region,
             method: parsedMethod || inferMethod(fields),
-            costCents: Math.ceil(costUSD * 100),
+            costCents: ceilMoney(costUSD * 100),
             gameImageUrl: img ? String(img) : undefined,
             gameName,
             gameExternalId: categoryId,
@@ -258,14 +550,25 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
       }
     }
   } catch (e) {
-    if (e instanceof ErisApiError) return { error: e.syncCode };
+    if (e instanceof ErisApiError || e instanceof ArcadezyApiError || e instanceof RgApiError) return { error: e.syncCode };
     return { error: "PROVIDER_UNREACHABLE" };
   }
 
   onProgress?.({ phase: "Đang lưu gói vào kho...", done: 0, total: items.length });
   let saved = 0;
   let games = 0;
+  let skipped = 0;
   const gameCache = new Map<string, number>();
+  // Kho bìa mượn: tên lõi -> bìa của game gốc đã có bìa (nạp lười một lần khi cần).
+  let coverPool: Array<{ core: string; cover: string }> | null = null;
+  const borrowCover = async (name: string): Promise<string> => {
+    if (coverPool === null) {
+      const rows = await prisma.game.findMany({ where: { cover: { not: "" } }, select: { name: true, cover: true } });
+      coverPool = rows.map((r) => ({ core: coreGameName(r.name), cover: r.cover }));
+    }
+    const core = coreGameName(name);
+    return coverPool.find((c) => c.core === core)?.cover ?? "";
+  };
   const mfCache = new Map<number, Record<string, CatalogPkg["fields"]>>();
   const mfDirty = new Set<number>();
   const artCache = new Map<number, { cover: string; bannerUrl: string | null }>();
@@ -278,23 +581,75 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
       .replace(/\s*\(\s*c[oòó]\s*bill\s*\)\s*/gi, " ")
       .replace(/\s+/g, " ")
       .trim();
-    let gameId = gameCache.get(cleanName);
+    if (isSyncSkippedGame(cleanName)) { skipped++; continue; }
+    // Lớp chống lỗi đơn vị giá của nguồn (bảo vệ nhiều lớp): gói nạp lẻ cho
+    // khách không có giá vốn trên $10.000 — nguồn trả cao hơn vậy là lệch
+    // đơn vị ×1000 (đã gặp thật ở Ace Racer 2026-11-26: FZR và RechargeGame
+    // cùng trả giá USD×1000 cho riêng game đó, gói 65 Tokens thành $13.371).
+    // Chia lại 1000 khi kết quả rơi về vùng hợp lệ; chia xong vẫn phi lý
+    // thì bỏ gói, tuyệt đối không nhập giá sai vào kho.
+    if (it.costCents > 1_000_000) {
+      const divided = Math.ceil(it.costCents / 1000);
+      if (divided > 1_000_000) { skipped++; continue; }
+      console.warn(`[sync ${code}] ${it.gameName}/${it.name}: giá vốn ${it.costCents}¢ phi lý — đã chia 1000 thành ${divided}¢ (lỗi đơn vị của nguồn)`);
+      it.costCents = divided;
+    }
+    // Tên chuẩn: nguồn gọi lệch tên (bản Garena, bản khu vực, tên viết tắt...)
+    // thì gói vẫn đổ về game chuẩn đã gộp, không sinh game trùng mới.
+    const gameName = canonicalGameName(cleanName);
+    // Nền tảng lấy từ tên gốc của nguồn TRƯỚC khi gộp tên (bản PC/Mobile
+    // là game riêng phía nguồn) — panel mua dùng nhãn này cho chỗ chọn
+    // PC/Mobile ở những game có cả hai nền tảng.
+    const platform = platformOfGameName(cleanName);
+    // Game vừa có bản Mobile vừa có bản PC (bản PC là tên lệch bị gộp vào
+    // game Mobile) thì bỏ hẳn phía PC (lệnh Tín 2026-11-26) — không nhập
+    // gói PC của các bản đó nữa, chỉ giữ phía Mobile/dùng chung.
+    if (platform === "PC" && gameName !== cleanName) { skipped++; continue; }
+    let gameId = gameCache.get(gameName);
     if (gameId === undefined) {
-      const existing = await prisma.game.findFirst({ where: { name: { equals: cleanName, mode: "insensitive" } } });
-      let slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-      if (!existing && (await prisma.game.findUnique({ where: { slug } }))) slug = `${slug}-${code.toLowerCase()}`;
-      const g = existing ?? (await prisma.game.create({
-        data: {
-          name: cleanName, slug, cover: "", regions: [it.region], fieldsJson: it.fields, compareApproved: false,
-          methodFieldsJson: it.method && it.fields.length ? { [it.method]: it.fields } : undefined,
-        },
-      }));
+      let existing = await prisma.game.findFirst({ where: { name: { equals: gameName, mode: "insensitive" } } });
+      let slug = it.gameSlug || gameName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!existing) {
+        const slugOwner = await prisma.game.findUnique({ where: { slug } });
+        if (slugOwner) {
+          // Slug đã có chủ: nếu chủ chính là game cùng tên (lượt sync khác
+          // vừa tạo xong) thì dùng lại, chỉ thêm hậu tố khi slug trùng của
+          // một game KHÁC tên (audit P3-13).
+          if (slugOwner.name.toLowerCase() === gameName.toLowerCase()) existing = slugOwner;
+          else slug = `${slug}-${code.toLowerCase()}`;
+        }
+      }
+      let g = existing;
+      if (!g) {
+        try {
+          g = await prisma.game.create({
+            data: {
+              name: gameName, slug, cover: "", regions: [it.region], fieldsJson: it.fields, compareApproved: false,
+              methodFieldsJson: it.method && it.fields.length ? { [it.method]: it.fields } : undefined,
+            },
+          });
+        } catch (e) {
+          // Hai lượt đồng bộ khác nguồn chạy đồng thời cùng tạo một game:
+          // slug @unique làm một bên văng P2002 — lấy lại game bên kia vừa
+          // tạo thay vì sập cả lượt đồng bộ (audit P3-13).
+          if ((e as { code?: string })?.code !== "P2002") throw e;
+          g = (await prisma.game.findUnique({ where: { slug } })) ?? (await prisma.game.findFirst({ where: { name: { equals: gameName, mode: "insensitive" } } }));
+          if (!g) throw e;
+        }
+      }
+      if (!g.cover && !it.gameImageUrl) {
+        const borrowed = await borrowCover(gameName);
+        if (borrowed) {
+          await prisma.game.update({ where: { id: g.id }, data: { cover: borrowed } });
+          g.cover = borrowed;
+        }
+      }
       if (!mfCache.has(g.id)) {
         mfCache.set(g.id, (g.methodFieldsJson as Record<string, CatalogPkg["fields"]> | null) ?? {});
       }
       if (!existing) games++;
       gameId = g.id;
-      gameCache.set(cleanName, gameId);
+      gameCache.set(gameName, gameId);
       artCache.set(gameId, { cover: g.cover, bannerUrl: g.bannerUrl });
     }
     if (it.method && it.fields.length) {
@@ -315,7 +670,7 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
     const price = priceWithMarkup(it.costCents, cfg.markupPercent);
     const found = await prisma.package.findFirst({ where: { provider: code, externalId: it.externalId } });
     if (found) {
-      await prisma.package.update({ where: { id: found.id }, data: { gameId, costCents: it.costCents, priceCents: price, name: it.name, region: it.region, method: it.method, ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}) } });
+      await prisma.package.update({ where: { id: found.id }, data: { gameId, costCents: it.costCents, priceCents: price, name: it.name, region: it.region, method: it.method, platform, fieldsJson: JSON.stringify(it.fields), ...(it.imageUrl ? { imageUrl: it.imageUrl } : {}) } });
       if (price < found.priceCents) {
         const { checkPriceAlerts, checkGamePriceDrop } = await import("./engage");
         await checkPriceAlerts(found.id, price).catch(() => 0);
@@ -323,7 +678,7 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
       }
     } else {
       await prisma.package.create({
-        data: { gameId, name: it.name, region: it.region, method: it.method, costCents: it.costCents, priceCents: price, provider: code, externalId: it.externalId, imageUrl: it.imageUrl },
+        data: { gameId, name: it.name, region: it.region, method: it.method, platform, costCents: it.costCents, priceCents: price, provider: code, externalId: it.externalId, imageUrl: it.imageUrl, fieldsJson: JSON.stringify(it.fields) },
       });
     }
   }
@@ -335,90 +690,35 @@ export async function syncProvider(code: "FZR" | "ERIS", fxRate: number, onProgr
     const regions = Array.from(new Set(pkgs.map((p) => p.region))).sort();
     if (regions.length) await prisma.game.update({ where: { id: gid }, data: { regions } });
   }
+  // Quét tắt các gói đã biến mất khỏi catalog của nguồn (audit P2-9): vòng
+  // lấy catalog ở trên lỗi là đã thoát { error } nên tới được đây nghĩa là
+  // catalog đầy đủ. Phạm vi quét chỉ gồm các game vừa chạm tới trong lượt
+  // đồng bộ này, và loại trừ các gói do luồng riêng quản lý (Telegram
+  // stars/premium) — externalId của chúng không bao giờ
+  // xuất hiện trong catalog nguồn này. Catalog rỗng thì bỏ qua lượt quét
+  // (nghi lỗi phía nguồn hơn là nguồn xoá sạch hàng).
+  if (items.length > 0 && touchedGames.size > 0) {
+    const seenIds = new Set(items.map((i) => i.externalId).filter(Boolean));
+    await prisma.package.updateMany({
+      where: {
+        provider: code,
+        active: true,
+        gameId: { in: [...touchedGames] },
+        externalId: { notIn: [...seenIds] },
+        NOT: { externalId: { startsWith: "telegram_" } },
+      },
+      data: { active: false },
+    });
+  }
   await prisma.provider.update({ where: { code }, data: { lastSyncAt: new Date() } });
   onProgress?.({ phase: "Đang lưu gói vào kho...", done: items.length, total: items.length });
-  return { games, packages: items.length };
+  return { games, packages: items.length - skipped };
 }
 
 export type FulfillResult =
-  | { status: "DELIVERED" | "PROCESSING"; providerRef?: string }
-  | { status: "PENDING"; reason: string } 
+  | { status: "DELIVERED" | "PROCESSING"; providerRef?: string; deliveryItems?: string[] }
+  | { status: "PENDING"; reason: string }
   | { status: "FAILED"; reason: string };
-
-export type FzrGiftOffer = { subId: string; name: string; regions: { region: string; priceUsd: number }[] };
-
-export async function fzrGiftOffers(appid: number): Promise<FzrGiftOffer[] | null> {
-  const cfg = await providerConfig("FZR");
-  if (!cfg) return null;
-  const base = cfg.baseUrl || "https://api.fzr.cards";
-  const res = await fetch(`${base}/api/v2/steam-gifts/games/${appid}`, { headers: { "X-API-Key": cfg.apiKey } });
-  if (!res.ok) throw new Error(`FZR_GIFT_OFFERS_HTTP_${res.status}`);
-  const j: any = await res.json().catch(() => null);
-  const offers = Array.isArray(j?.offers) ? j.offers : [];
-  return offers
-    .map((o: any) => ({
-      subId: String(o?.sub_id ?? o?.subId ?? ""),
-      name: String(o?.name || ""),
-      regions: (Array.isArray(o?.regions) ? o.regions : [])
-        .filter((g: any) => g?.region && g?.price !== undefined && g?.price !== null)
-        .map((g: any) => ({ region: String(g.region), priceUsd: parseFloat(String(g.price)) }))
-        .filter((g: { priceUsd: number }) => Number.isFinite(g.priceUsd) && g.priceUsd > 0),
-    }))
-    .filter((o: FzrGiftOffer) => o.subId && o.regions.length > 0);
-}
-
-export async function fzrGiftGamesList(limit: number): Promise<{ games: { name: string; appid: number }[]; total: number }> {
-  const cfg = await providerConfig("FZR");
-  if (!cfg) throw new Error("PROVIDER_NOT_CONFIGURED");
-  const base = cfg.baseUrl || "https://api.fzr.cards";
-  const res = await fetch(`${base}/api/v2/steam-gifts/games?limit=${Math.max(1, Math.floor(limit))}`, {
-    headers: { "X-API-Key": cfg.apiKey },
-  });
-  if (res.status === 429) throw new Error("FZR_GIFT_LIST_429");
-  if (!res.ok) throw new Error(`FZR_GIFT_LIST_HTTP_${res.status}`);
-  const j: any = await res.json().catch(() => null);
-  const items = Array.isArray(j?.games) ? j.games : [];
-  return {
-    games: items
-      .map((g: any) => ({ name: String(g?.name || "").trim(), appid: parseInt(String(g?.appid ?? ""), 10) }))
-      .filter((g: { name: string; appid: number }) => g.name && Number.isFinite(g.appid) && g.appid > 0),
-    total: parseInt(String(j?.meta?.total ?? items.length), 10) || items.length,
-  };
-}
-
-export async function fulfillSteamGift(
-  orderCode: string,
-  itemIndex: number,
-  input: { inviteUrl: string; subId: string; appId: number; region: string },
-): Promise<FulfillResult> {
-  const cfg = await providerConfig("FZR");
-  if (!cfg) return { status: "PENDING", reason: "PROVIDER_NOT_CONFIGURED" };
-  const base = cfg.baseUrl || "https://api.fzr.cards";
-  const headers = { "X-API-Key": cfg.apiKey, "Content-Type": "application/json" };
-  try {
-    const res = await fetch(`${base}/api/v2/steam-gifts/order`, {
-      method: "POST",
-      headers: { ...headers, "Idempotency-Key": `${orderCode}-${itemIndex}` },
-      body: JSON.stringify({
-        invite_url: input.inviteUrl,
-        sub_id: /^-?\d+$/.test(input.subId) ? Number(input.subId) : input.subId,
-        app_id: input.appId,
-        region: input.region,
-      }),
-    });
-    if (res.status === 400 || res.status === 404) return { status: "FAILED", reason: `FZR_HTTP_${res.status}` };
-    if (!res.ok) return { status: "PENDING", reason: `FZR_HTTP_${res.status}` };
-    const j = await res.json().catch(() => null);
-    const order = (j?.order ?? j) as Record<string, unknown> | null;
-    const ref = order?.id ?? order?.order_id;
-    const st = String(order?.status ?? "").toLowerCase();
-    if (st === "completed") return { status: "DELIVERED", providerRef: ref ? String(ref) : undefined };
-    if (st === "refunded" || st === "cancelled" || st === "failed") return { status: "FAILED", reason: `FZR_ORDER_${st.toUpperCase()}` };
-    return { status: "PROCESSING", providerRef: ref ? String(ref) : undefined };
-  } catch {
-    return { status: "PENDING", reason: "NETWORK_AMBIGUOUS" };
-  }
-}
 
 export type FzrStarsQuote = { pricePerStar: number; minAmount: number; maxAmount: number };
 
@@ -528,8 +828,18 @@ export async function fulfillSteamTopup(
   }
 }
 
+function arcadezyOrderResult(order: Record<string, unknown>): FulfillResult {
+  const ref = order?.id != null && order.id !== "" ? String(order.id) : undefined;
+  const st = String(order?.status ?? "").toLowerCase();
+  if (st === "completed") return { status: "DELIVERED", providerRef: ref };
+  if (st === "refunded" || st === "cancelled") return { status: "FAILED", reason: `ARCADEZY_ORDER_${st.toUpperCase()}` };
+  // "failed" phía Arcadezy = chưa giao, đang kiểm tra thủ công, có thể thành completed hoặc refunded — chờ recovery hỏi lại.
+  if (st === "failed") return { status: "PENDING", reason: "ARCADEZY_ORDER_FAILED_CHECKING" };
+  return { status: "PROCESSING", providerRef: ref };
+}
+
 export async function fulfillWithProvider(
-  code: "FZR" | "ERIS",
+  code: ProviderCodeSync,
   orderCode: string,
   itemIndex: number,
   pkg: { externalId: string | null },
@@ -562,6 +872,55 @@ export async function fulfillWithProvider(
       }
       const ref = purchase?.data?.id ?? purchase?.data?.orderId ?? purchase?.data?.order_id;
       return { status: "DELIVERED", providerRef: ref ? String(ref) : undefined };
+    }
+    if (code === "ARCADEZY") {
+      const sep = pkg.externalId.indexOf("::");
+      if (sep < 0) return { status: "PENDING", reason: "ARCADEZY_BAD_EXTERNAL_ID" };
+      try {
+        const j = await arcadezyFetch<{ order?: Record<string, unknown> }>(cfg, "/api/v1/orders", {
+          method: "POST",
+          headers: { "Idempotency-Key": `${orderCode}-${itemIndex}` },
+          body: JSON.stringify({ offer_id: pkg.externalId.slice(sep + 2), qty: 1, fields }),
+        });
+        return arcadezyOrderResult((j?.order ?? j) as Record<string, unknown>);
+      } catch (e) {
+        if (e instanceof ArcadezyApiError) {
+          return e.definitive
+            ? { status: "FAILED", reason: e.syncCode }
+            : { status: "PENDING", reason: e.syncCode };
+        }
+        throw e;
+      }
+    }
+    if (code === "RECHARGEGAME") {
+      // buyer_ref chính là khoá idempotency của RechargeGame: gửi lại cùng ref trả về đơn cũ, không trừ tiền hai lần.
+      try {
+        const playerId = fields.player_id ?? fields.uid ?? fields.user_id ?? fields.account_id ?? fields.id ?? "";
+        const serverId = fields.server_id ?? fields.zone_id ?? fields.server ?? "";
+        const extra: Record<string, string> = {};
+        for (const [k, v] of Object.entries(fields)) {
+          if (["player_id", "uid", "user_id", "account_id", "id", "server_id", "zone_id", "server"].includes(k)) continue;
+          if (v) extra[k] = v;
+        }
+        const body: Record<string, unknown> = { product_key: pkg.externalId, buyer_ref: `${orderCode}-${itemIndex}`, quantity: 1 };
+        if (playerId) body.player_id = playerId;
+        if (serverId) body.server_id = serverId;
+        if (Object.keys(extra).length) body.extra = extra;
+        const j = await rgFetch(cfg, "/v1/orders", { method: "POST", body: JSON.stringify(body) });
+        const order = (j?.order ?? j) as Record<string, unknown>;
+        const ref = order?.order_id != null && order.order_id !== "" ? String(order.order_id) : undefined;
+        const st = String(order?.status ?? "").toLowerCase();
+        if (st === "delivered") return { status: "DELIVERED", providerRef: ref };
+        if (st === "failed") return { status: "FAILED", reason: `RG_ORDER_FAILED${order?.failure_reason ? `: ${String(order.failure_reason).slice(0, 120)}` : ""}` };
+        return { status: "PROCESSING", providerRef: ref };
+      } catch (e) {
+        if (e instanceof RgApiError) {
+          return e.definitive
+            ? { status: "FAILED", reason: e.syncCode }
+            : { status: "PENDING", reason: e.syncCode };
+        }
+        throw e;
+      }
     }
     const sep = pkg.externalId.indexOf("::");
     if (sep < 0) return { status: "PENDING", reason: "FZR_BAD_EXTERNAL_ID" };

@@ -1,6 +1,16 @@
+import { xVi, xEn } from "./i18n-parts/x";
+import { aVi, aEn } from "./i18n-parts/a";
+import { wVi, wEn } from "./i18n-parts/w";
+import { gVi, gEn } from "./i18n-parts/g";
+import { pVi, pEn } from "./i18n-parts/p";
+
+import { dVi, dEn } from "./i18n-parts/d";
+import { mVi, mEn } from "./i18n-parts/m";
+
 export type Lang = "vi" | "en";
 
 const vi = {
+  ...xVi, ...aVi, ...wVi, ...gVi, ...pVi, ...dVi, ...mVi,
   nav_home: "Trang chủ", nav_games: "Tất cả game", nav_orders: "Đơn hàng", nav_support: "Hỗ trợ",
   login: "Đăng nhập", register: "Đăng ký", account: "Tài khoản", logout: "Đăng xuất",
   hero_title: "Nạp game nhanh. Giá rõ ràng.", hero_sub: "Chọn game, chọn gói, nhập UID — hệ thống nạp tự động trong vài giây, 24/7.",
@@ -14,6 +24,7 @@ const vi = {
   all_games: "Tất cả game", search_results_for: "Kết quả cho",
   all_services: "Tất cả dịch vụ", found_label: "Tìm thấy", all_word: "Tất cả", sort_popular: "Phổ biến nhất", sort_price_asc: "Giá: thấp đến cao", sort_price_desc: "Giá: cao đến thấp", sort_name_az: "Tên A–Z",
   regions_n: "khu vực", auto_delivery: "Giao tự động ~5 giây", delivery_login: "Giao từ 15–30 phút", auto_delivery_short: "Giao tự động", delivery_login_short: "Giao 15–30 phút", uid_guide: "Hướng dẫn lấy UID", uid_guide_close: "Đóng",
+  s_platform: "Chọn nền tảng",
   s1: "Chọn khu vực", s2: "Hình thức nạp", s3: "Chọn gói nạp", s4: "Thông tin nạp", s5: "Số lượng & thanh toán",
   method_uid_note: "Nạp thẳng bằng UID — không cần đăng nhập game.", method_login_note: "Nạp qua đăng nhập — giao trong 15–30 phút, cần thêm thông tin liên hệ ở mục 4.",
   pkg_empty: "Khu vực này tạm hết gói đang bán.",
@@ -25,7 +36,7 @@ const vi = {
   buy_note: "Gói giao tự động sau khi thanh toán. Đơn lỗi được hoàn vào ví.", buy_note_login: "Đơn nạp Login được xử lý thủ công, giao trong 15–30 phút. Đơn lỗi được hoàn vào ví.",
   footer_services: "Dịch vụ", footer_support: "Hỗ trợ", footer_contact: "Liên hệ", footer_legal: "Pháp lý",
   f_topup: "Nạp game", f_orders: "Đơn hàng của tôi", f_deposit: "Nạp tiền vào ví",
-  f_guide: "Hướng dẫn nạp game", f_terms: "Điều khoản sử dụng", f_privacy: "Chính sách bảo mật",
+  f_guide: "Hướng dẫn nạp game", f_terms: "Điều khoản sử dụng", f_privacy: "Chính sách bảo mật", f_protection: "Bảo vệ giao dịch",
   contact_line: "Hỗ trợ qua trang Facebook chính thức của shop.",
   rights: "© 2026 BNT Studio.", by: "Thiết kế và vận hành bởi",
   footer_about: "Cửa hàng nạp game với đa dạng gói nạp và mức giá cạnh tranh. Đặt hàng đơn giản, xử lý nhanh chóng, hỗ trợ tận tâm.",
@@ -47,6 +58,7 @@ const vi = {
 export type Dict = typeof vi;
 
 const en: Dict = {
+  ...xEn, ...aEn, ...wEn, ...gEn, ...pEn, ...dEn, ...mEn,
   nav_home: "Home", nav_games: "All games", nav_orders: "Orders", nav_support: "Support",
   login: "Log in", register: "Sign up", account: "Account", logout: "Log out",
   hero_title: "Fast top-ups. Clear prices.", hero_sub: "Pick a game, pick a pack, enter your UID — automatic delivery in seconds, 24/7.",
@@ -60,6 +72,7 @@ const en: Dict = {
   all_games: "All games", search_results_for: "Results for",
   all_services: "All services", found_label: "Found", all_word: "All", sort_popular: "Most popular", sort_price_asc: "Price: low to high", sort_price_desc: "Price: high to low", sort_name_az: "Name A–Z",
   regions_n: "regions", auto_delivery: "Auto delivery ~5s", delivery_login: "Delivery in 15–30 min", auto_delivery_short: "Auto delivery", delivery_login_short: "Delivery 15–30 min", uid_guide: "How to find your UID", uid_guide_close: "Close",
+  s_platform: "Choose platform",
   s1: "Choose region", s2: "Top-up method", s3: "Choose a pack", s4: "Top-up details", s5: "Quantity & payment",
   method_uid_note: "Direct UID top-up — no game login needed.", method_login_note: "Login top-up — delivered in 15–30 minutes, add your contact info in step 4.",
   pkg_empty: "No packs are on sale for this region right now.",
@@ -71,7 +84,7 @@ const en: Dict = {
   buy_note: "Packs are delivered automatically after payment. Failed orders are refunded to your wallet.", buy_note_login: "Login top-ups are processed manually and delivered within 15–30 minutes. Failed orders are refunded to your wallet.",
   footer_services: "Services", footer_support: "Support", footer_contact: "Contact", footer_legal: "Legal",
   f_topup: "Game top-ups", f_orders: "My orders", f_deposit: "Add funds",
-  f_guide: "Top-up guide", f_terms: "Terms of use", f_privacy: "Privacy policy",
+  f_guide: "Top-up guide", f_terms: "Terms of use", f_privacy: "Privacy policy", f_protection: "Purchase protection",
   contact_line: "Support via the shop's official Facebook page.",
   rights: "© 2026 BNT Studio.", by: "Designed and operated by",
   footer_about: "A game top-up store with a wide range of packs at competitive prices. Simple ordering, fast processing, dedicated support.",

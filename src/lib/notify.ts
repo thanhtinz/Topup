@@ -1,8 +1,24 @@
 import { prisma } from "./db";
-import type { Prisma } from "@prisma/client";
+import type { Prisma } from "@/generated/prisma/client";
 
 
 type Tx = Prisma.TransactionClient;
+
+async function dispatchEventMail(userId: number, kind: string, title: string, body: string, link?: string) {
+  try {
+    const { mailEventSettingKey, sendEventMail, isMailConfigured } = await import("./mailer");
+    const key = mailEventSettingKey(kind);
+    if (!key) return;
+    const { getSettings } = await import("./settings");
+    const s = await getSettings();
+    if (s[key] === "0") return;
+    if (!(await isMailConfigured())) return;
+    const u = await prisma.user.findUnique({ where: { id: userId }, select: { email: true } });
+    if (!u?.email) return;
+    await sendEventMail(u.email, title, body, link);
+  } catch {
+  }
+}
 
 export async function notifyUser(userId: number, kind: string, title: string, body: string, link?: string, tx?: Tx) {
   try {
@@ -10,6 +26,7 @@ export async function notifyUser(userId: number, kind: string, title: string, bo
     await db.notification.create({ data: { userId, kind, title, body, link } });
   } catch {
   }
+  void dispatchEventMail(userId, kind, title, body, link);
 }
 
 export async function getNotifications(userId: number, take = 10) {

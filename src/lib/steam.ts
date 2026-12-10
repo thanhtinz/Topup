@@ -1,8 +1,9 @@
 import { prisma } from "./db";
+import { ceilMoney } from "./money";
 import { getSettings, audit } from "./settings";
 import { applyBalance } from "./wallet";
 import { fulfillSteamTopup } from "./providers";
-import { newOrderCode, failOrderWithRefund } from "./orders";
+import { nextOrderCode, failOrderWithRefund } from "./orders";
 
 export const STEAM_SLUG = "steam-top-up";
 export const STEAM_NAME = "Steam Top-Up (CIS)";
@@ -30,7 +31,7 @@ export async function steamConfig(): Promise<SteamConfig> {
   const directCents = parseInt(s.steam_unit_price_cents, 10);
   const unitPriceCents = Number.isFinite(directCents) && directCents > 0
     ? directCents
-    : Math.ceil(costBase * (1 + markupPct / 100));
+    : ceilMoney(costBase * (1 + markupPct / 100));
   return {
     enabled: s.module_steam === "1",
     markupPct,
@@ -39,7 +40,7 @@ export async function steamConfig(): Promise<SteamConfig> {
     minCents: Math.max(1, Math.round(minUsd * 100)),
     maxCents: Math.max(1, Math.round(maxUsd * 100)),
     unitPriceCents,
-    unitCostCents: Math.ceil(costBase),
+    unitCostCents: ceilMoney(costBase),
   };
 }
 
@@ -124,7 +125,7 @@ export async function buySteamTopup(input: { userId: number; login: string; amou
         },
       },
     });
-    const code = newOrderCode(created.id);
+    const code = await nextOrderCode(tx, game.id);
     await tx.order.update({ where: { id: created.id }, data: { code } });
     await tx.game.update({ where: { id: game.id }, data: { soldCount: { increment: 1 } } });
     return { ...created, code };
@@ -155,8 +156,6 @@ export async function buySteamTopup(input: { userId: number; login: string; amou
       data: { status: result.status === "DELIVERED" ? "DELIVERED" : "PROCESSING", providerRef: "providerRef" in result ? result.providerRef : undefined, note: result.status === "PENDING" ? `Đối soát tay: ${result.reason}` : undefined },
     });
     if (result.status === "DELIVERED") {
-      const { awardCreatorCommissionForOrder } = await import("./creator");
-      await awardCreatorCommissionForOrder(order.id);
       await notifyUser(input.userId, "ORDER", "Đơn hàng đã giao", `Đơn ${order.code} đã nạp thành công vào tài khoản Steam của bạn.`, "/account/orders");
     }
   }

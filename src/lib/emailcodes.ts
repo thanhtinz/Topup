@@ -85,3 +85,14 @@ export const CODE_ERROR_TEXT: Record<Exclude<VerifyResult, { ok: true }>["reason
   INVALID: "Mã xác nhận không đúng",
   TOO_MANY: "Nhập sai quá nhiều lần — hãy yêu cầu gửi lại mã mới",
 };
+
+export const CODE_ERROR_TEXT_EN: Record<Exclude<VerifyResult, { ok: true }>["reason"], string> = {
+  NONE: "No verification code yet — request one first",
+  EXPIRED: "The verification code has expired — request a new one",
+  INVALID: "Incorrect verification code",
+  TOO_MANY: "Too many wrong attempts — request a new code",
+};
+
+export function codeErrorText(reason: Exclude<VerifyResult, { ok: true }>["reason"], lang: string): string {
+  return (lang === "en" ? CODE_ERROR_TEXT_EN : CODE_ERROR_TEXT)[reason];
+}

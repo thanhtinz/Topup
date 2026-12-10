@@ -93,11 +93,30 @@ export function maxUsablePoints(balance: number, grossCents: number, maxPayPerce
 
 export async function spend30dCents(userId: number): Promise<number> {
   const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
-  const agg = await prisma.order.aggregate({
-    where: { userId, createdAt: { gte: since }, status: { in: ["PENDING", "PROCESSING", "PARTIAL", "DELIVERED"] } },
-    _sum: { totalCents: true },
-  });
-  return agg._sum.totalCents ?? 0;
+  const [agg, partials] = await Promise.all([
+    prisma.order.aggregate({
+      where: { userId, createdAt: { gte: since }, status: { in: ["PENDING", "PROCESSING", "DELIVERED"] } },
+      _sum: { totalCents: true },
+    }),
+    prisma.order.findMany({
+      where: { userId, createdAt: { gte: since }, status: "PARTIAL" },
+      select: { code: true, totalCents: true },
+    }),
+  ]);
+  let spend = agg._sum.totalCents ?? 0;
+  if (partials.length) {
+    // Đơn PARTIAL chỉ tính phần khách thực trả: tổng gốc trừ phần đã hoàn
+    // (sổ ví kind=refund theo mã đơn). Trước đây tính nguyên tổng gốc nên
+    // hạng VIP cao hơn thực chi (audit P3-6).
+    const refunds = await prisma.walletTxn.groupBy({
+      by: ["ref"],
+      where: { userId, kind: "refund", ref: { in: partials.map((p) => p.code) } },
+      _sum: { deltaCents: true },
+    });
+    const refundByCode = new Map(refunds.map((r) => [r.ref, r._sum.deltaCents ?? 0]));
+    for (const p of partials) spend += Math.max(0, p.totalCents - (refundByCode.get(p.code) ?? 0));
+  }
+  return spend;
 }
 
 export async function ensureMonthlyCoupon(userId: number, tier: VipTierRow | null, cfg: PointsConfig): Promise<string | null> {

@@ -23,8 +23,13 @@ function numbersOf(s: string): string {
   return (s.match(/\d+/g) ?? []).join(",");
 }
 
+// Bí danh viết tắt do nhà cung cấp dùng trong tên gói (PGR ghi "Andr" thay
+// "Android"). Chỉ ánh xạ các bí danh đã biết — KHÔNG nới khớp tiền tố nói
+// chung (bài học audit P3-12: "star" từng khớp nhầm "starter").
+const TOKEN_ALIASES: Record<string, string> = { andr: "android" };
+
 function tokenList(s: string): string[] {
-  return normName(s).split(" ").filter((w) => w && !/^\d+$/.test(w) && w !== "+");
+  return normName(s).split(" ").filter((w) => w && !/^\d+$/.test(w) && w !== "+").map((w) => TOKEN_ALIASES[w] ?? w);
 }
 
 function expandedTokens(s: string): Set<string> {
@@ -39,8 +44,10 @@ function expandedTokens(s: string): Set<string> {
 }
 
 function tokenMatch(a: string, b: string): boolean {
-  if (a === b) return true;
-  return (a.length >= 3 && b.startsWith(a)) || (b.length >= 3 && a.startsWith(b));
+  // Chỉ khớp token BẰNG nhau (sau chuẩn hoá số ít). Trước đây cho khớp tiền
+  // tố >= 3 ký tự nên "star" khớp "starter" -> "50 Star" bị coi là cùng sản
+  // phẩm với "50 Starter Pack" (audit P3-12).
+  return a === b;
 }
 
 function coveredAll(small: Set<string>, big: Set<string>): boolean {
@@ -63,6 +70,18 @@ function pickImage(cands: PkgRow[], target: PkgRow): string | null {
   const freq = new Map<string, number>();
   for (const s of top) freq.set(s.url, (freq.get(s.url) ?? 0) + 1);
   return [...freq.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
+/** Hai gói có phải cùng một sản phẩm không (để gộp so giá giữa các nguồn):
+ *  tên chuẩn hoá bằng nhau, hoặc số trong tên bằng nhau tuyệt đối + token bao phủ lẫn nhau. */
+export function pkgsMatch(a: { name: string }, b: { name: string }): boolean {
+  if (normName(a.name) === normName(b.name)) return true;
+  const aNums = numbersOf(a.name);
+  if (!aNums || aNums !== numbersOf(b.name)) return false;
+  const aTok = expandedTokens(a.name);
+  const bTok = expandedTokens(b.name);
+  const [small, big] = aTok.size <= bTok.size ? [aTok, bTok] : [bTok, aTok];
+  return coveredAll(small, big);
 }
 
 export function matchImage(target: PkgRow, donors: PkgRow[]): string | null {

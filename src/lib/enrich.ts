@@ -25,13 +25,13 @@ const GENRE_VI: Record<string, string> = {
   "entertainment": "Giải trí",
 };
 
-type ItunesHit = { cover: string; genre: string; description: string };
+type ItunesHit = { cover: string; genre: string; description: string; banner: string };
 async function itunesLookup(name: string): Promise<ItunesHit | null> {
   try {
     const u = `https://itunes.apple.com/search?term=${encodeURIComponent(name)}&entity=software&limit=5&country=US`;
     const r = await fetch(u, { headers: UA, signal: AbortSignal.timeout(12000) });
     if (!r.ok) return null;
-    const j = (await r.json()) as { results?: Array<{ trackName?: string; artworkUrl512?: string; artworkUrl100?: string; genres?: string[] }> };
+    const j = (await r.json()) as { results?: Array<{ trackName?: string; artworkUrl512?: string; artworkUrl100?: string; genres?: string[]; screenshotUrls?: string[]; ipadScreenshotUrls?: string[] }> };
     const target = normalizeName(name);
     const list = j.results ?? [];
     let hit = list.find((x) => normalizeName(x.trackName ?? "") === target);
@@ -42,7 +42,10 @@ async function itunesLookup(name: string): Promise<ItunesHit | null> {
     const cover = (hit.artworkUrl512 ?? "").replace("512x512bb", "1024x1024bb") || (hit.artworkUrl100 ? hit.artworkUrl100.replace("100x100bb", "1024x1024bb") : "");
     const g = (hit.genres ?? []).map((x) => x.toLowerCase()).find((x) => x !== "games" && GENRE_VI[x]) ?? "";
     const description = stripHtml((hit as { description?: string }).description ?? "");
-    return { cover: cover ?? "", genre: g ? GENRE_VI[g] : "", description };
+    // Banner dự phòng: ảnh chụp màn hình của App Store (ưu tiên bản iPad
+    // vì thường là khung ngang) khi Google Play không có headerImage.
+    const banner = hit.ipadScreenshotUrls?.[0] ?? hit.screenshotUrls?.[0] ?? "";
+    return { cover: cover ?? "", genre: g ? GENRE_VI[g] : "", description, banner };
   } catch { return null; }
 }
 
@@ -50,23 +53,35 @@ function stripHtml(x: string): string {
   return x.replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\n{3,}/g, "\n\n").trim().slice(0, 4000);
 }
 
-async function playLookup(name: string): Promise<{ banner: string; genre: string; description: string } | null> {
+async function playLookup(name: string): Promise<{ banner: string; genre: string; description: string; icon: string } | null> {
   try {
     const gplay = (await import("google-play-scraper")).default as unknown as {
       search: (o: Record<string, unknown>) => Promise<Array<{ appId: string; title: string }>>;
-      app: (o: Record<string, unknown>) => Promise<{ headerImage?: string; genre?: string; description?: string }>;
+      app: (o: Record<string, unknown>) => Promise<{ headerImage?: string; genre?: string; description?: string; icon?: string }>;
     };
     const target = normalizeName(name);
-    for (const country of ["us", "vn", "sg"]) {
-      const res = await gplay.search({ term: name, num: 5, country, lang: "en" }).catch(() => []);
-      const hit = res.find((x) => normalizeName(x.title) === target);
-      if (hit) {
-        const full = await gplay.app({ appId: hit.appId, country, lang: "en" }).catch(() => null);
-        if (full) {
-          const banner = full.headerImage ? hiResPlayUrl(full.headerImage) : "";
-          const genre = GENRE_VI[(full.genre ?? "").toLowerCase()] ?? "";
-          const description = stripHtml(full.description ?? "");
-          if (banner || genre || description) return { banner, genre, description };
+    // Lượt 1: khớp tên tuyệt đối. Lượt 2: nới khớp tiền tố hai chiều (tên
+    // trên store hay có thêm/bớt hậu tố như ": Global", "— SEA"...) và
+    // thử thêm các store Đông Nam Á cho game chỉ phát hành khu vực.
+    const passes: Array<{ countries: string[]; loose: boolean }> = [
+      { countries: ["us", "vn", "sg"], loose: false },
+      { countries: ["us", "vn", "sg", "id", "th", "ph", "my"], loose: true },
+    ];
+    for (const pass of passes) {
+      for (const country of pass.countries) {
+        const res = await gplay.search({ term: name, num: 5, country, lang: "en" }).catch(() => []);
+        const hit = pass.loose
+          ? res.find((x) => { const t = normalizeName(x.title); return target.length >= 4 && (t.startsWith(target) || target.startsWith(t)); })
+          : res.find((x) => normalizeName(x.title) === target);
+        if (hit) {
+          const full = await gplay.app({ appId: hit.appId, country, lang: "en" }).catch(() => null);
+          if (full) {
+            const banner = full.headerImage ? hiResPlayUrl(full.headerImage) : "";
+            const genre = GENRE_VI[(full.genre ?? "").toLowerCase()] ?? "";
+            const description = stripHtml(full.description ?? "");
+            const icon = full.icon ? hiResPlayUrl(full.icon) : "";
+            if (banner || genre || description || icon) return { banner, genre, description, icon };
+          }
         }
       }
     }
@@ -151,12 +166,25 @@ function catalogCandidates(slugs: string[], gameName: string): string[] {
   return scored.slice(0, 3).map((x) => x.slug);
 }
 
+const SEAGM_NEG_TTL_MS = 7 * 24 * 3600 * 1000;
+type SeagmCacheEntry = { u: string; t: number };
+
 async function seagmPageFor(gameId: number, gameName: string): Promise<string> {
   if (seagmBlocked) return "";
-  let map: Record<string, string> = {};
-  try { map = JSON.parse((await getSetting("seagm_pages")) || "{}") as Record<string, string>; } catch { map = {}; }
+  let map: Record<string, SeagmCacheEntry> = {};
+  try {
+    const raw = JSON.parse((await getSetting("seagm_pages")) || "{}") as Record<string, unknown>;
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === "string") map[k] = { u: v, t: 0 };
+      else if (v && typeof v === "object") map[k] = { u: String((v as { u?: unknown }).u ?? ""), t: Number((v as { t?: unknown }).t ?? 0) || 0 };
+    }
+  } catch { map = {}; }
   const key = String(gameId);
-  if (key in map) return map[key];
+  const cached = map[key];
+  // Trang tìm thấy: dùng vĩnh viễn. Kết quả rỗng: chỉ tin trong 7 ngày —
+  // trước đây cache rỗng giữ vĩnh viễn khiến cả trăm game không bao giờ
+  // được thử lại nguồn icon gói này.
+  if (cached && (cached.u || Date.now() - cached.t < SEAGM_NEG_TTL_MS)) return cached.u;
   let found = "";
   let sawContent = false;
   const slugs = await loadCatalogSlugs();
@@ -177,7 +205,7 @@ async function seagmPageFor(gameId: number, gameName: string): Promise<string> {
   }
   if (!found && !seagmBlocked) {
     const k = kebab(gameName);
-    for (const slug of [`${k}-top-up`, `${k}-diamonds-top-up`, `${k}-diamond-top-up`, `${k}-uc-top-up`, `${k}-direct-top-up`]) {
+    for (const slug of [k, `${k}-top-up`, `${k}-topup`, `${k}-diamonds-top-up`, `${k}-diamond-top-up`, `${k}-uc-top-up`, `${k}-direct-top-up`]) {
       const url = `https://www.seagm.com/en-us/${slug}`;
       const { html, blocked } = await fetchSeagm(url);
       if (html) {
@@ -192,7 +220,7 @@ async function seagmPageFor(gameId: number, gameName: string): Promise<string> {
     }
   }
   if (found || sawContent) {
-    map[key] = found;
+    map[key] = { u: found, t: Date.now() };
     await setSetting("seagm_pages", JSON.stringify(map));
   }
   return found;
@@ -314,23 +342,27 @@ export async function runEnrichment(): Promise<EnrichState> {
         }
       }
       if (seagm?.cover && (!g.cover || coverIsItunesIcon || coverRounded)) { data.cover = seagm.cover; state.covers++; }
-      if (!g.genre || !g.description || (!g.cover && !data.cover) || (coverIsItunesIcon && !data.cover)) {
+      if (!g.genre || !g.description || !g.bannerUrl || (!g.cover && !data.cover) || (coverIsItunesIcon && !data.cover)) {
         const hit = await itunesLookup(g.name);
         if (hit) {
           if (!g.cover && !data.cover && hit.cover) { data.cover = hit.cover; state.covers++; }
           if (!g.genre && hit.genre) { data.genre = hit.genre; state.genres++; }
           if (!g.description && hit.description) { data.description = hit.description; state.descs++; }
+          if (!g.bannerUrl && !data.bannerUrl && hit.banner) { data.bannerUrl = hit.banner; state.banners++; }
         }
       }
       if (coverIsItunesIcon && !data.cover && g.cover.includes("512x512bb")) {
         data.cover = g.cover.replace("512x512bb", "1024x1024bb");
       }
-      if (!g.bannerUrl || !g.genre || !g.description) {
+      if (!g.bannerUrl || !g.genre || !g.description || (!g.cover && !data.cover)) {
         const hit = await playLookup(g.name);
         if (hit) {
-          if (!g.bannerUrl && hit.banner) { data.bannerUrl = hit.banner; state.banners++; }
+          if (!g.bannerUrl && hit.banner) { if (!data.bannerUrl) state.banners++; data.bannerUrl = hit.banner; }
           if (!g.genre && !data.genre && hit.genre) { data.genre = hit.genre; state.genres++; }
           if (!g.description && !data.description && hit.description) { data.description = hit.description; state.descs++; }
+          // Bìa dự phòng cuối: icon app trên Google Play — game chỉ có trên
+          // Play (SEAGM/iTunes đều trượt) vẫn có bìa thay vì trống.
+          if (!g.cover && !data.cover && hit.icon) { data.cover = hit.icon; state.covers++; }
         }
       }
       if (g.bannerUrl && g.bannerUrl.includes("play-lh.googleusercontent.com") && !g.bannerUrl.includes("=w1920")) {

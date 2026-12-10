@@ -1,6 +1,19 @@
 import { prisma } from "./db";
 import { notifyUser } from "./notify";
-import { isMailConfigured, sendMail } from "./mailer";
+import { isMailConfigured, sendMail, mailLayout, escHtml } from "./mailer";
+import { getSettings } from "./settings";
+
+async function sendAlertMail(email: string, name: string | null, title: string, body: string, path: string) {
+  const s = await getSettings();
+  const base = (s.site_url ?? "").replace(/\/+$/, "");
+  const html = await mailLayout({
+    title,
+    bodyHtml: `<p style="margin:0 0 10px">Xin chào ${escHtml(name || "bạn")},</p><p style="margin:0">${escHtml(body)}</p>`,
+    ctaText: "Xem ngay",
+    ctaUrl: base ? base + path : undefined,
+  });
+  await sendMail(email, title, html).catch(() => false);
+}
 
 export async function toggleWishlist(userId: number, target: { gameId?: number; packageId?: number }): Promise<boolean> {
   const where = target.packageId
@@ -35,7 +48,7 @@ export async function checkPriceAlerts(packageId: number, newPriceCents: number)
     await prisma.priceAlert.update({ where: { id: a.id }, data: { active: false, triggeredAt: new Date() } });
     await notifyUser(a.userId, "SYSTEM", title, body, `/game/${a.package.game.slug}`).catch(() => null);
     if (await isMailConfigured().catch(() => false)) {
-      await sendMail(a.user.email, title, `<p>Xin chào ${a.user.name || "bạn"},</p><p>${body}</p><p>— BNTGame</p>`).catch(() => false);
+      await sendAlertMail(a.user.email, a.user.name, title, body, `/game/${a.package.game.slug}`);
     }
     fired++;
   }
@@ -71,7 +84,7 @@ export async function checkGamePriceDrop(gameId: number, packageName: string, ol
     const body = `Gói ${packageName} của ${s.game.name} đã giảm từ $${(oldPriceCents / 100).toFixed(2)} xuống $${(newPriceCents / 100).toFixed(2)}. Vào trang game để xem các gói đang giảm.`;
     await notifyUser(s.userId, "SYSTEM", title, body, `/game/${s.game.slug}`).catch(() => null);
     if (await isMailConfigured().catch(() => false)) {
-      await sendMail(s.user.email, title, `<p>Xin chào ${s.user.name || "bạn"},</p><p>${body}</p><p>— BNTGame</p>`).catch(() => false);
+      await sendAlertMail(s.user.email, s.user.name, title, body, `/game/${s.game.slug}`);
     }
     fired++;
   }

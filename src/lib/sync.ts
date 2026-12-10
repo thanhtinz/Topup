@@ -43,6 +43,22 @@ function humanError(code: string, raw: string): string {
     if (biz[1] === "402") return "Số dư ví Eris không đủ để thực hiện thao tác này.";
     return `Nhà cung cấp Eris báo lỗi nghiệp vụ (mã ${biz[1]}).`;
   }
+  const rg = raw.match(/^RG_([A-Z_]+)$/);
+  if (rg) {
+    if (rg[1] === "INVALID_API_KEY" || rg[1] === "MISSING_API_KEY") return "Khoá API RechargeGame bị từ chối — kiểm tra lại khoá ở trang cấu hình nguồn.";
+    if (rg[1] === "RESELLERS_ONLY") return "Tài khoản RechargeGame chưa phải reseller — liên hệ RechargeGame để nâng cấp tài khoản trước.";
+    if (rg[1] === "INSUFFICIENT_BALANCE") return "Số dư ví RechargeGame không đủ để thực hiện thao tác này.";
+    if (rg[1] === "RATE_LIMITED") return "RechargeGame giới hạn tốc độ — thử đồng bộ lại sau ít phút.";
+    return `Nhà cung cấp RechargeGame báo lỗi (${rg[1]}).`;
+  }
+  const arc = raw.match(/^ARCADEZY_([A-Z_]+)$/);
+  if (arc) {
+    if (arc[1] === "UNAUTHORIZED") return "Khoá API Arcadezy bị từ chối — kiểm tra lại khoá ở trang cấu hình nguồn.";
+    if (arc[1] === "INSUFFICIENT_BALANCE") return "Số dư ví Arcadezy không đủ để thực hiện thao tác này.";
+    if (arc[1] === "EMAIL_NOT_VERIFIED") return "Tài khoản Arcadezy chưa xác thực email — vào cabinet Arcadezy để xác thực trước.";
+    if (arc[1] === "RATE_LIMITED") return "Arcadezy giới hạn tốc độ — thử đồng bộ lại sau ít phút.";
+    return `Nhà cung cấp Arcadezy báo lỗi (${arc[1]}).`;
+  }
   const m = raw.match(/^(FZR|ERIS)_HTTP_(\d+)$/);
   if (m) {
     if (m[2] === "401" || m[2] === "403") return `Khoá API bị nhà cung cấp từ chối (HTTP ${m[2]}) — kiểm tra lại khoá.`;
@@ -51,7 +67,7 @@ function humanError(code: string, raw: string): string {
   return `Đồng bộ lỗi: ${raw}`;
 }
 
-export async function runCatalogSync(code: "FZR" | "ERIS"): Promise<SyncState> {
+export async function runCatalogSync(code: "FZR" | "ERIS" | "ARCADEZY" | "RECHARGEGAME"): Promise<SyncState> {
   const cur = await readSyncState(code);
   if (cur.status === "running" && Date.now() - cur.startedAt < 15 * 60 * 1000) return cur;
 
@@ -62,6 +78,11 @@ export async function runCatalogSync(code: "FZR" | "ERIS"): Promise<SyncState> {
   await writeSyncState(code, st);
 
   let lastWrite = 0;
+  let writeChain: Promise<void> = Promise.resolve();
+  const queueWrite = () => {
+    const snap = { ...st };
+    writeChain = writeChain.then(() => writeSyncState(code, snap));
+  };
   const onProgress = (p: { phase: string; done: number; total: number }) => {
     st.phase = p.phase;
     st.done = p.done;
@@ -69,7 +90,7 @@ export async function runCatalogSync(code: "FZR" | "ERIS"): Promise<SyncState> {
     const now = Date.now();
     if (now - lastWrite > 500 || p.done >= p.total) {
       lastWrite = now;
-      void writeSyncState(code, { ...st });
+      queueWrite();
     }
   };
 
@@ -96,9 +117,12 @@ export async function runCatalogSync(code: "FZR" | "ERIS"): Promise<SyncState> {
     st.status = "error";
     st.phase = "Đã dừng";
     st.message = humanError(code, e instanceof Error ? e.message : "UNKNOWN");
+    console.error(`[sync ${code}] error:`, e instanceof Error ? e.message : e);
   }
   st.finishedAt = Date.now();
+  await writeChain.catch(() => {});
   await writeSyncState(code, st);
+  console.log(`[sync ${code}] ${st.status} games=${st.games} packages=${st.packages} in ${Math.round((st.finishedAt - st.startedAt) / 1000)}s`);
   return st;
 }
 
@@ -114,7 +138,7 @@ export async function runSyncAll(adminId?: number): Promise<SyncState> {
   await writeSyncState(code, st);
 
   const providers = await prisma.provider.findMany({ where: { enabled: true } });
-  const codes = providers.map((p) => p.code).filter((c): c is "FZR" | "ERIS" => c === "FZR" || c === "ERIS");
+  const codes = providers.map((p) => p.code).filter((c): c is "FZR" | "ERIS" | "ARCADEZY" | "RECHARGEGAME" => c === "FZR" || c === "ERIS" || c === "ARCADEZY" || c === "RECHARGEGAME");
   if (!codes.length) {
     st.status = "error";
     st.phase = "Đã dừng";
@@ -169,54 +193,3 @@ export async function runSyncAll(adminId?: number): Promise<SyncState> {
   return st;
 }
 
-function humanGiftError(raw: string): string {
-  if (raw === "FZR_GIFT_LIST_429") return "FZR giới hạn lấy danh sách Steam Gift tối đa 1 lần mỗi 3 phút — hãy thử lại sau ít phút.";
-  if (raw === "PROVIDER_NOT_CONFIGURED") return "Chưa cấu hình khoá API FZR hoặc nhà cung cấp đang tắt — đồng bộ dừng.";
-  if (raw === "FZR_GIFT_LIST_EMPTY") return "FZR trả danh sách rỗng — thử lại sau ít phút.";
-  const m = raw.match(/^FZR_HTTP_(\d+)$/);
-  if (m) return `FZR trả lỗi HTTP ${m[1]} — thử lại sau.`;
-  return `Đồng bộ lỗi: ${raw}`;
-}
-
-export async function runGiftSync(adminId?: number): Promise<SyncState> {
-  const code = "STEAMGIFT";
-  const cur = await readSyncState(code);
-  if (cur.status === "running" && Date.now() - cur.startedAt < 15 * 60 * 1000) return cur;
-
-  const st: SyncState = {
-    status: "running", phase: "Đang kết nối FZR...", done: 0, total: 0,
-    games: 0, packages: 0, message: "", startedAt: Date.now(), finishedAt: 0,
-  };
-  await writeSyncState(code, st);
-
-  let lastWrite = 0;
-  const onProgress = (p: { phase: string; done: number; total: number }) => {
-    st.phase = p.phase;
-    st.done = p.done;
-    st.total = p.total;
-    const now = Date.now();
-    if (now - lastWrite > 500 || (p.total > 0 && p.done >= p.total)) {
-      lastWrite = now;
-      void writeSyncState(code, { ...st });
-    }
-  };
-
-  try {
-    const { syncGiftCatalog } = await import("./steamgift");
-    const r = await syncGiftCatalog(onProgress);
-    st.status = "done";
-    st.phase = "Hoàn tất";
-    st.done = r.count;
-    st.total = r.count;
-    st.games = r.count;
-    st.message = `Đồng bộ xong: ${r.count.toLocaleString("vi-VN")} game Steam Gift đang bán trong kho.`;
-    if (adminId) await audit(adminId, "steamgift.catalog.sync", `${r.count}/${r.total}`).catch(() => {});
-  } catch (e) {
-    st.status = "error";
-    st.phase = "Đã dừng";
-    st.message = humanGiftError(e instanceof Error ? e.message : "UNKNOWN");
-  }
-  st.finishedAt = Date.now();
-  await writeSyncState(code, st);
-  return st;
-}

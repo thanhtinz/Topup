@@ -52,7 +52,21 @@ export function signSession(payload: string): string {
   return `${Buffer.from(payload).toString("base64url")}.${mac}`;
 }
 
-export function verifySession(token: string | undefined): { userId: number; role: string } | null {
+/** Kiểm chứng một token đã ký bằng signSession và trả lại payload gốc
+ *  (dùng cho cookie chờ 2FA và cookie hiện mã khôi phục một lần). */
+export function verifySignedPayload(token: string | undefined): string | null {
+  if (!token) return null;
+  const [b64, mac] = token.split(".");
+  if (!b64 || !mac) return null;
+  const payload = Buffer.from(b64, "base64url").toString();
+  const expected = crypto.createHmac("sha256", sessionSecret()).update(payload).digest("base64url");
+  const a = Buffer.from(mac);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return payload;
+}
+
+export function verifySession(token: string | undefined): { userId: number; role: string; v: number } | null {
   if (!token) return null;
   const [b64, mac] = token.split(".");
   if (!b64 || !mac) return null;
@@ -62,12 +76,12 @@ export function verifySession(token: string | undefined): { userId: number; role
   try {
     const obj = JSON.parse(Buffer.from(b64, "base64url").toString());
     if (typeof obj.userId !== "number" || Date.now() > obj.exp) return null;
-    return { userId: obj.userId, role: obj.role };
+    return { userId: obj.userId, role: obj.role, v: typeof obj.v === "number" ? obj.v : 0 };
   } catch {
     return null;
   }
 }
 
-export function makeSessionToken(userId: number, role: string): string {
-  return signSession(JSON.stringify({ userId, role, exp: Date.now() + 30 * 24 * 3600 * 1000 }));
+export function makeSessionToken(userId: number, role: string, sessionVersion = 0): string {
+  return signSession(JSON.stringify({ userId, role, v: sessionVersion, exp: Date.now() + 30 * 24 * 3600 * 1000 }));
 }

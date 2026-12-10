@@ -6,6 +6,16 @@ export const TICKET_STATUS_LABEL: Record<string, string> = {
   CLOSED: "Đã đóng",
 };
 
+export const TICKET_STATUS_LABEL_EN: Record<string, string> = {
+  OPEN: "Waiting for support",
+  ANSWERED: "Answered",
+  CLOSED: "Closed",
+};
+
+export function ticketStatusLabel(status: string, lang: string): string {
+  return (lang === "en" ? TICKET_STATUS_LABEL_EN : TICKET_STATUS_LABEL)[status] ?? status;
+}
+
 export async function createTicket(userId: number, subject: string, body: string, orderCode?: string | null) {
   const t = await prisma.ticket.create({
     data: { code: "TMP", userId, subject, orderCode: orderCode || null, status: "OPEN" },

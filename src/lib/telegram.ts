@@ -1,8 +1,9 @@
 import { prisma } from "./db";
+import { ceilMoney } from "./money";
 import { getSettings, setSetting, audit } from "./settings";
 import { applyBalance } from "./wallet";
 import { fzrTelegramStarsQuote, fzrTelegramPremiumPlans, fulfillTelegramStars, fulfillTelegramPremium, type FulfillResult } from "./providers";
-import { newOrderCode, failOrderWithRefund } from "./orders";
+import { nextOrderCode, failOrderWithRefund } from "./orders";
 
 export const TG_SLUG = "telegram";
 export const TG_NAME = "Telegram";
@@ -27,11 +28,11 @@ export async function telegramConfig(): Promise<TelegramConfig> {
 }
 
 export function tgSellCents(usd: number, markupPct: number): number {
-  return Math.max(1, Math.ceil(usd * 100 * (1 + markupPct / 100)));
+  return Math.max(1, ceilMoney(usd * 100 * (1 + markupPct / 100)));
 }
 
 export function tgCostCents(usd: number): number {
-  return Math.max(0, Math.ceil(usd * 100));
+  return Math.max(0, ceilMoney(usd * 100));
 }
 
 const TG_DESC =
@@ -69,20 +70,22 @@ export async function syncTelegramCatalog(): Promise<{ stars: number; premium: n
       TG_STAR_PACKS.map((n) => ({ externalId: `telegram_stars::${n}`, name: `${n.toLocaleString("en-US")} Sao`, usd: quote.pricePerStar * n }));
     for (const r of rows) {
       keep.add(r.externalId);
-      const data = { gameId: game.id, name: r.name, region: "Global", method: "UID", costCents: tgCostCents(r.usd), priceCents: tgSellCents(r.usd, cfg.markupStars), active: true };
+      // Gói đã có: sync chỉ cập nhật giá/tên — KHÔNG ghi đè active (gói admin
+      // tắt tay phải giữ tắt, luật đồng bộ toàn hệ; audit P2-7).
+      const data = { gameId: game.id, name: r.name, region: "Global", method: "UID", costCents: tgCostCents(r.usd), priceCents: tgSellCents(r.usd, cfg.markupStars) };
       const found = await prisma.package.findFirst({ where: { provider: "FZR", externalId: r.externalId }, select: { id: true } });
       if (found) await prisma.package.update({ where: { id: found.id }, data });
-      else await prisma.package.create({ data: { ...data, provider: "FZR", externalId: r.externalId } });
+      else await prisma.package.create({ data: { ...data, provider: "FZR", externalId: r.externalId, active: true } });
       stars++;
     }
   }
   for (const p of plans) {
     const externalId = `telegram_premium::${p.months}`;
     keep.add(externalId);
-    const data = { gameId: game.id, name: `Premium ${p.months} tháng`, region: "Global", method: "UID", costCents: tgCostCents(p.priceUsd), priceCents: tgSellCents(p.priceUsd, cfg.markupPremium), active: true };
+    const data = { gameId: game.id, name: `Premium ${p.months} tháng`, region: "Global", method: "UID", costCents: tgCostCents(p.priceUsd), priceCents: tgSellCents(p.priceUsd, cfg.markupPremium) };
     const found = await prisma.package.findFirst({ where: { provider: "FZR", externalId }, select: { id: true } });
     if (found) await prisma.package.update({ where: { id: found.id }, data });
-    else await prisma.package.create({ data: { ...data, provider: "FZR", externalId } });
+    else await prisma.package.create({ data: { ...data, provider: "FZR", externalId, active: true } });
     premium++;
   }
   if (quote || plans.length) {
@@ -132,6 +135,8 @@ export async function buyTelegram(input: {
   quantity: number;
   username: string;
   clientRef?: string;
+  promoCode?: string;
+  usePoints?: number;
 }) {
   if (input.clientRef) {
     const dup = await prisma.order.findUnique({ where: { userId_clientRef: { userId: input.userId, clientRef: input.clientRef } } });
@@ -174,14 +179,23 @@ export async function buyTelegram(input: {
   }
 
   const itemName = input.kind === "stars" ? `${starsTotal.toLocaleString("en-US")} Sao Telegram` : `Telegram Premium ${months} tháng`;
+  const { computeDiscounts, claimPromoInTx } = await import("./discounts");
+  const d = await computeDiscounts({ userId: input.userId, gross, promoCode: input.promoCode, usePoints: input.usePoints, gameId: game.id });
   const runTx = () => prisma.$transaction(async (tx) => {
-    await applyBalance(tx, input.userId, -gross, "purchase", undefined, `Mua ${itemName} cho @${username}`);
+    await claimPromoInTx(tx, d.promo);
+    await applyBalance(tx, input.userId, -d.total, "purchase", undefined, `Mua ${itemName} cho @${username}`);
     const created = await tx.order.create({
       data: {
         code: "TMP",
         userId: input.userId,
         gameId: game.id,
-        totalCents: gross,
+        totalCents: d.total,
+        discountCents: d.discountCents,
+        vipDiscountCents: d.vipDiscountCents,
+        vipTierName: d.vipTierName,
+        userDiscountCents: d.userDiscountCents,
+        pointsUsed: d.pointsToUse,
+        promoCode: d.promo?.code,
         clientRef: input.clientRef ?? null,
         status: "PROCESSING",
         items: {
@@ -195,8 +209,12 @@ export async function buyTelegram(input: {
         },
       },
     });
-    const code = newOrderCode(created.id);
+    const code = await nextOrderCode(tx, game.id);
     await tx.order.update({ where: { id: created.id }, data: { code } });
+    if (d.pointsToUse > 0) {
+      const { applyPoints } = await import("./points");
+      await applyPoints(tx, input.userId, -d.pointsToUse, "SPEND", code, "Dùng điểm thanh toán đơn " + code);
+    }
     await tx.game.update({ where: { id: game.id }, data: { soldCount: { increment: 1 } } });
     return { ...created, code };
   });
@@ -214,14 +232,17 @@ export async function buyTelegram(input: {
 
   let result: FulfillResult;
   let placedUnits = 0;
+  let deliveredUnits = 0;
   if (input.kind === "stars") {
     result = await fulfillTelegramStars(order.code, 1, { username, quantity: starsTotal });
     if (result.status === "DELIVERED" || result.status === "PROCESSING") placedUnits = 1;
+    if (result.status === "DELIVERED") deliveredUnits = 1;
   } else {
     result = { status: "DELIVERED" };
     for (let i = 1; i <= qty; i++) {
       const r = await fulfillTelegramPremium(order.code, i, { username, months });
       if (r.status === "DELIVERED" || r.status === "PROCESSING") placedUnits++;
+      if (r.status === "DELIVERED") deliveredUnits++;
       if (r.status === "FAILED") { result = r; break; }
       if (r.status === "PENDING") { result = r; break; }
       if (r.status === "PROCESSING") result = r;
@@ -230,22 +251,26 @@ export async function buyTelegram(input: {
 
   await prisma.orderItem.updateMany({
     where: { orderId: order.id },
-    data: { status: result.status === "DELIVERED" ? "DELIVERED" : result.status === "FAILED" ? "FAILED" : "PROCESSING", providerRef: "providerRef" in result ? result.providerRef : undefined },
+    data: { status: result.status === "DELIVERED" ? "DELIVERED" : result.status === "FAILED" ? (placedUnits > 0 ? "PARTIAL" : "FAILED") : "PROCESSING", providerRef: "providerRef" in result ? result.providerRef : undefined },
   });
   const { notifyUser } = await import("./notify");
   if (result.status === "FAILED" && placedUnits === 0) {
     await failOrderWithRefund(order.id, input.userId, order.code);
+  } else if (result.status === "FAILED" && deliveredUnits === placedUnits) {
+    // Đã giao được một phần rồi lỗi dứt điểm: hoàn ngay phần chưa giao như
+    // đường mua thường (trước đây chỉ ghi chú đối soát tay, tiền của khách bị
+    // giữ vô thời hạn — audit P2-1). Chỉ kết toán khi phần đã đặt đều ĐÃ GIAO
+    // thật, không còn đơn vị PROCESSING treo (audit P2-6).
+    const { partialRefund } = await import("./orders");
+    await partialRefund({ id: order.id, userId: input.userId, code: order.code, totalCents: order.totalCents, pointsUsed: order.pointsUsed }, placedUnits, qty);
+    await notifyUser(input.userId, "ORDER", "Đơn hàng giao một phần", `Đơn ${order.code} đã giao ${placedUnits}/${qty} phần — phần chưa giao đã hoàn về ví của bạn.`, "/account/orders");
   } else {
     await prisma.order.update({
       where: { id: order.id },
       data: { status: result.status === "DELIVERED" ? "DELIVERED" : "PROCESSING", providerRef: "providerRef" in result ? result.providerRef : undefined, note: result.status === "PENDING" ? `Đối soát tay: ${result.reason}` : result.status === "FAILED" ? `Đối soát tay: giao một phần ${placedUnits}/${qty}` : undefined },
     });
     if (result.status === "DELIVERED") {
-      const { awardCreatorCommissionForOrder } = await import("./creator");
-      await awardCreatorCommissionForOrder(order.id);
       await notifyUser(input.userId, "ORDER", "Đơn hàng đã giao", `Đơn ${order.code} — ${itemName} đã được gửi tới @${username}.`, "/account/orders");
-    } else if (result.status === "FAILED") {
-      await notifyUser(input.userId, "ORDER", "Đơn hàng giao một phần", `Đơn ${order.code} mới giao được một phần. Phần còn lại đang được xử lý.`, "/account/orders");
     }
   }
   await audit(input.userId, "order.create", `${order.code} TELEGRAM ${input.kind} ${itemName} @${username} usd=${usdUnit} ${gross}`);
